@@ -1,0 +1,16 @@
+paths:
+  raw_data: datos/raw
+  processed_data: datos/processed
+  model_path: models/model.joblib
+
+training:
+  target_column: target
+  test_size: 0.2
+  random_state: 42
+
+xgboost:
+  n_estimators: 300
+  max_depth: 6
+  learning_rate: 0.05
+  subsample: 0.9
+  colsample_bytree: 0.9
