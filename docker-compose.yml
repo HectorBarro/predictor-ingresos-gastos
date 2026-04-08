@@ -1,0 +1,26 @@
+version: '3.8'
+
+services:
+  # Aplicación de banca (Streamlit + Pipeline)
+  app:
+    build: .
+    container_name: predictor_app
+    volumes:
+      - .:/app 
+    ports:
+      - "8501:8501"  # Puerto para ver la interfaz de Streamlit
+    environment:
+      - PYTHONUNBUFFERED=1
+      # Sobrescribimos la URL de Ollama para que apunte al servicio interno
+      - LLM_BASE_URL=http://ollama:11434
+    depends_on:
+      - ollama
+
+  # Motor de IA (Ollama)
+  ollama:
+    image: ollama/ollama:latest
+    container_name: ollama_service
+    volumes:
+      - ./ollama_storage:/root/.ollama  # Volumen persistente para los 5GB de Llama 3
+    ports:
+      - "11434:11434"

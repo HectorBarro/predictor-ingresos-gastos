@@ -1,16 +1,18 @@
 paths:
-  raw_data: datos/raw
-  processed_data: datos/processed
-  model_path: models/model.joblib
+  raw_data: data/raw # Ruta de los datos sin procesar
+  processed_data: data/processed # Ruta de los datos procesados
+  
+  files: # Nombres de los archivos
+    clients: "DATOS_CLIENTE_USUARIO.txt"
+    movements: "MOVIMIENTOS_CUENTA.txt"
+    cleaned: "ABT_cleaned.csv"
+    featured: "ABT_featured.csv"
 
-training:
-  target_column: target
-  test_size: 0.2
-  random_state: 42
+data_format:
+  separator: "\t" # Separador de los datos
 
-xgboost:
-  n_estimators: 300
-  max_depth: 6
-  learning_rate: 0.05
-  subsample: 0.9
-  colsample_bytree: 0.9
+# Configuración del Modelo de Lenguaje (LLM)
+llm:
+  model_name: "llama3:8b"      # El modelo que descargaste en Ollama
+  base_url: "http://localhost:11434" # Dirección por defecto de Ollama
+  temperature: 0.0             # 0.0 para respuestas precisas y deterministas

@@ -1,10 +1,30 @@
-fastapi==0.115.0
-uvicorn==0.30.6
-pandas==2.2.2
+# Procesamiento de Datos
+# Versión 2.2.x ofrece mejoras significativas en rendimiento y soporte de tipos
+pandas==2.2.1
 numpy==1.26.4
-scikit-learn==1.5.1
-xgboost==2.1.1
-joblib==1.4.2
-pyyaml==6.0.2
-langchain==0.3.0
-langchain-core==0.3.5
+
+# Modelado y Machine Learning 
+# XGBoost 2.0+ incluye optimizaciones críticas para Gradient Boosting [cite: 94, 344]
+xgboost==2.0.3
+scikit-learn==1.4.1.post1
+
+# Backend y API (FastAPI)
+# Framework asíncrono para la comunicación rápida entre modelos [cite: 344, 373]
+fastapi==0.110.0
+uvicorn==0.27.1
+
+# Ecosistema de Lenguaje Natural (LLM) 
+# Orquestación de lógica de negocio y contexto [cite: 94, 344]
+langchain==0.1.12
+langchain-community==0.0.28
+langchain-ollama==0.0.1
+
+# Interfaz de Usuario y Visualización
+# Generación de gráficos interactivos y dashboard [cite: 94, 344, 359]
+streamlit==1.32.2
+plotly==5.19.0
+
+# Utilidades de Sistema
+# Para lectura de config.yaml y manejo de variables de entorno
+pyyaml==6.0.1
+python-dotenv==1.0.1

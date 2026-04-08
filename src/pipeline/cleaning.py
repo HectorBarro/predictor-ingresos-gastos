@@ -1,37 +1,55 @@
-from __future__ import annotations
-
-from pathlib import Path
-from typing import Iterable
-
 import pandas as pd
+import os
+from src.utils import load_config
 
+def clean_movements(df_raw):
+    """
+    Limpieza del archivo MOVIMIENTOS_CUENTA.txt.
+    """
+    df = df_raw.copy()
+    # ToDo: Realizar las tareas de limpieza necesarias
+    pass
 
-def load_raw_files(raw_dir: Path, patterns: Iterable[str] = ("*.csv", "*.txt")) -> list[pd.DataFrame]:
-    """Load tabular files from the raw directory."""
-    frames: list[pd.DataFrame] = []
-    for pattern in patterns:
-        for file_path in raw_dir.glob(pattern):
-            sep = ";" if file_path.suffix.lower() == ".txt" else ","
-            frame = pd.read_csv(file_path, sep=sep, encoding="utf-8", engine="python")
-            frame.columns = [str(c).strip().lower() for c in frame.columns]
-            frames.append(frame)
-    return frames
+def clean_clients(df_raw):
+    """
+    Limpieza el archivo DATOS_CLIENTE_USUARIO.txt.
+    """
+    df = df_raw.copy()
+    # ToDo: Realizar las tareas de limpieza necesarias
+    pass
 
+def create_abt(df_clients, df_movements):
+    """
+    Union de ambos dataframe en Tablón Analítico Único
+    """
+    # ToDo: Realizar la unión de ambos dataframes y generar el ABT
+    pass
 
-def clean_frame(df: pd.DataFrame) -> pd.DataFrame:
-    """Apply basic cleaning and null handling."""
-    out = df.copy()
-    out.columns = [str(c).strip().lower() for c in out.columns]
+def run_cleaning_pipeline():
+    """
+    Ejecuta la pipeline de limpieza para ambos archivos.
+    """
+    config = load_config()
+    raw_path = config['paths']['raw_data']
+    processed_path = config['paths']['processed_data']
+    
+    # Nota: Asegúrate de que el separador (sep) coincida con tus ficheros .txt
+    sep = config.get('data_format', {}).get('separator', ';')
 
-    for column in out.select_dtypes(include=["object"]).columns:
-        out[column] = out[column].astype(str).str.strip()
-        out[column] = out[column].replace({"": pd.NA, "nan": pd.NA, "None": pd.NA})
+    # Carga y limpieza individual
+    df_movs = pd.read_csv(os.path.join(raw_path, config['paths']['files']['movements']), sep=sep)
+    df_clean_movs = clean_movements(df_movs)
 
-    for column in out.select_dtypes(include=["number"]).columns:
-        out[column] = out[column].fillna(out[column].median())
+    df_clients = pd.read_csv(os.path.join(raw_path, config['paths']['files']['clients']), sep=sep)
+    df_clean_clients = clean_clients(df_clients)
 
-    for column in out.select_dtypes(include=["object"]).columns:
-        mode = out[column].mode(dropna=True)
-        out[column] = out[column].fillna(mode.iloc[0] if not mode.empty else "unknown")
+    # Unión (Creación del ABT)
+    df_abt = create_abt(df_clean_clients, df_clean_movs)
 
-    return out
+    # Persistencia (Guardado)
+    os.makedirs(processed_path, exist_ok=True)
+    output_file = os.path.join(processed_path, config['paths']['files']['cleaned'])
+    df_abt.to_csv(output_file, index=False)
+
+if __name__ == "__main__":
+    run_cleaning_pipeline()
