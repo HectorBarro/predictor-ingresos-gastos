@@ -4,23 +4,23 @@ pandas==2.2.1
 numpy==1.26.4
 
 # Modelado y Machine Learning 
-# XGBoost 2.0+ incluye optimizaciones críticas para Gradient Boosting [cite: 94, 344]
+# XGBoost 2.0+ incluye optimizaciones críticas para Gradient Boosting 
 xgboost==2.0.3
 scikit-learn==1.4.1.post1
 
 # Backend y API (FastAPI)
-# Framework asíncrono para la comunicación rápida entre modelos [cite: 344, 373]
+# Framework asíncrono para la comunicación rápida entre modelos 
 fastapi==0.110.0
 uvicorn==0.27.1
 
 # Ecosistema de Lenguaje Natural (LLM) 
-# Orquestación de lógica de negocio y contexto [cite: 94, 344]
-langchain==0.1.12
-langchain-community==0.0.28
-langchain-ollama==0.0.1
+# Orquestación de lógica de negocio y contexto 
+langchain>=1.0.0
+langchain-community>=0.3.0
+langchain-ollama>=1.1.0
 
 # Interfaz de Usuario y Visualización
-# Generación de gráficos interactivos y dashboard [cite: 94, 344, 359]
+# Generación de gráficos interactivos y dashboard 
 streamlit==1.32.2
 plotly==5.19.0
 
