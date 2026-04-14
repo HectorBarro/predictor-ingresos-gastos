@@ -1,7 +1,5 @@
 import os
 from langchain_ollama import ChatOllama
-from langchain_core.output_parsers import StrOutputParser
-from langchain_core.prompts import ChatPromptTemplate
 from src.utils import load_config
 from src.llm.prompts import SYSTEM_PROMPT, CLASSIFICATION_TEMPLATE, PREDICCIÓN_SALDO_TEMPLATE, VIABILIDAD_COMPRA_TEMPLATE
 
