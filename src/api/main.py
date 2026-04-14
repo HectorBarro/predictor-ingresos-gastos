@@ -1,33 +1,39 @@
-from __future__ import annotations
-
-from pathlib import Path
-
-import joblib
-import pandas as pd
 from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel
+from src.advisor_engine import process_user_request # Importamos tu orquestador
 
-app = FastAPI(title="Proyecto Banca IA API", version="0.1.0")
+# Inicializamos la aplicación
+app = FastAPI(
+    title="Asesor Patrimonial ABANCA",
+    description="API para la clasificación y asesoría financiera basada en predicciones de gasto/ingreso.",
+    version="1.0.0"
+)
 
+# Definimos el modelo de datos de entrada
+class ConsultaUsuario(BaseModel):
+    user_id: str
+    query: str
 
-class PredictRequest(BaseModel):
-    rows: list[dict]
+@app.get("/")
+def health_check():
+    """Verifica si la API está viva."""
+    return {"status": "running", "service": "ABANCA Advisor Engine"}
 
-
-MODEL_PATH = Path("models/model.joblib")
-
-
-@app.get("/health")
-def health() -> dict[str, str]:
-    return {"status": "ok"}
-
-
-@app.post("/predict")
-def predict(payload: PredictRequest) -> dict[str, list[float]]:
-    if not MODEL_PATH.exists():
-        raise HTTPException(status_code=404, detail="Model file not found")
-
-    model = joblib.load(MODEL_PATH)
-    frame = pd.DataFrame(payload.rows)
-    preds = model.predict(frame)
-    return {"predictions": [float(p) for p in preds]}
+@app.post("/preguntar")
+def preguntar_asesor(datos: ConsultaUsuario):
+    """
+    Endpoint principal que recibe el ID del usuario y su consulta.
+    """
+    try:
+        # Llamamos al orquestador que ya tienes configurado
+        respuesta = process_user_request(user_id=datos.user_id, query=datos.query)
+        
+        # Devolvemos la respuesta final del LLM
+        return {
+            "user_id": datos.user_id,
+            "pregunta": datos.query,
+            "respuesta_asesor": respuesta
+        }
+    except Exception as e:
+        # Si algo falla en el motor, lanzamos un error 500
+        raise HTTPException(status_code=500, detail=f"Error interno en el motor: {str(e)}")

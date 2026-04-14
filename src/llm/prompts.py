@@ -78,14 +78,22 @@ VIABILIDAD_COMPRA_TEMPLATE = """
 Análisis de Compra Extraordinaria:
 - Monto de la compra solicitada: {monto_compra} €
 - Plazo: {plazo_meses} meses
+- Cuota mensual estimada: {cuota_mensual} €
 - Ingresos predichos por el modelo de regresión para el próximo mes: {ingresos_proyectado} €
 - Resultados/pesos del modelo de ingresos: {resultados_ingresos}
 - Gastos predichos por el modelo de regresión para el próximo mes: {gastos_proyectado} €
 - Resultados/pesos del modelo de gastos: {resultados_gastos}
+- Saldo libre proyectado (ingresos - gastos): {saldo_proyectado} €
+- Margen de error de la predicción: 15%
+
+LÓGICA DE DECISIÓN (Para tu análisis interno):
+1. Zona Verde: Si la cuota es MENOS del 15% del margen de ahorro -> Compra muy segura. Sé entusiasta.
+2. Zona Ámbar: Si la cuota está entre el 15% y el 40% del margen -> Compra viable pero requiere ajuste en otros gastos. Sé cauteloso.
+3. Zona Roja: Si la cuota supera el 40% del margen -> Compra arriesgada. Recomienda posponer o ahorrar más.
 
 Consulta del usuario: {pregunta_usuario}
 
 Instrucción: Redacta una respuesta amable explicando por qué la compra es o no 
-recomendable basándote en los datos financieros predichos. Calcula mentalmente la cuota mensual (monto / plazo) 
-y compárala con el saldo libre (ingresos - gastos) predicho. Si la cuota consume más del 50% del margen de ahorro, sé cauteloso en tu recomendación.
+recomendable basándote en los datos financieros predichos. Compara la cuota mensual con el saldo libre predicho.
+Si la cuota consume más del 50% del margen de ahorro, sé cauteloso en tu recomendación.
 """

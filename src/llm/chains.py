@@ -45,18 +45,21 @@ def predict_balance(pregunta_usuario, ingresos_proyectado, resultados_ingresos, 
     response = llm.invoke(messages).content
     return response
 
-def viability_purchase(pregunta_usuario, monto_compra, plazo_meses, ingresos_proyectado, resultados_ingresos, gastos_proyectado, resultados_gastos):
+def viability_purchase(pregunta_usuario, monto_compra, plazo_meses, cuota_mensual, ingresos_proyectado, resultados_ingresos, gastos_proyectado, resultados_gastos, saldo_proyectado):
     """Viabilidad de compra usando la plantilla específica."""
     llm = get_llm()
     prompt = VIABILIDAD_COMPRA_TEMPLATE.format(
         pregunta_usuario=pregunta_usuario,
         monto_compra=monto_compra,
         plazo_meses=plazo_meses,
+        cuota_mensual=cuota_mensual,
         ingresos_proyectado=ingresos_proyectado,
         resultados_ingresos=resultados_ingresos,
         gastos_proyectado=gastos_proyectado,
-        resultados_gastos=resultados_gastos
+        resultados_gastos=resultados_gastos,
+        saldo_proyectado=saldo_proyectado
     )
+
     messages = [
         ("system", SYSTEM_PROMPT),
         ("human", prompt)
@@ -93,8 +96,10 @@ if __name__ == "__main__":
         pregunta_usuario="¿Será viable comprar una TV de 500 euros a 24 meses?",
         monto_compra=500,
         plazo_meses=24,
+        cuota_mensual=500 // 24,
         ingresos_proyectado=3000,
         resultados_ingresos={"salario": 2500, "freelance": 500},
         gastos_proyectado=2800,
-        resultados_gastos={"alquiler": 1000, "comida": 800, "ocio": 500, "otros": 500}
+        resultados_gastos={"alquiler": 1000, "comida": 800, "ocio": 500, "otros": 500},
+        saldo_proyectado=200
     ))
