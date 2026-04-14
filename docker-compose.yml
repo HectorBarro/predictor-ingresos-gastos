@@ -10,6 +10,7 @@ services:
     ports:
       - "8501:8501"  # Puerto para ver la interfaz de Streamlit
     environment:
+      - PYTHONPATH=/app
       - PYTHONUNBUFFERED=1
       # Sobrescribimos la URL de Ollama para que apunte al servicio interno
       - LLM_BASE_URL=http://ollama:11434
