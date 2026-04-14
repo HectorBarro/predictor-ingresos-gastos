@@ -1,5 +1,3 @@
-version: '3.8'
-
 services:
   # Aplicación de banca (Streamlit + Pipeline)
   app:
@@ -9,6 +7,7 @@ services:
       - .:/app 
     ports:
       - "8501:8501"  # Puerto para ver la interfaz de Streamlit
+      - "8000:8000"   # Puerto para la API
     environment:
       - PYTHONPATH=/app
       - PYTHONUNBUFFERED=1

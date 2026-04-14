@@ -1,0 +1,9 @@
+# Ignorar la carpeta de modelos de Ollama 
+ollama_storage/
+
+# Ignorar el entorno virtual de Windows
+.venv/
+
+# Ignorar lo relacionado con GIT
+.git/
+.gitignore
