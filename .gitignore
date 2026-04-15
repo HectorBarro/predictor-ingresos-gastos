@@ -3,3 +3,4 @@ __pycache__/
 /.venv
 /ollama_storage
 /test
+/images
