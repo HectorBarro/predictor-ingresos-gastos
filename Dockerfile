@@ -21,6 +21,7 @@ COPY . .
 
 # Exponer el puerto de Streamlit
 EXPOSE 8501
+EXPOSE 8000
 
 # Comando para arrancar la aplicación
-CMD ["streamlit", "run", "src/api/main.py", "--server.address=0.0.0.0"]
+CMD ["./entrypoint.sh"]

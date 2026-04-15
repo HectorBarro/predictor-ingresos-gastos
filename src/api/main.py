@@ -1,12 +1,21 @@
 from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel
 from src.advisor_engine import process_user_request # Importamos tu orquestador
+from fastapi.middleware.cors import CORSMiddleware
 
 # Inicializamos la aplicación
 app = FastAPI(
     title="Asesor Patrimonial ABANCA",
     description="API para la clasificación y asesoría financiera basada en predicciones de gasto/ingreso.",
     version="1.0.0"
+)
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["*"], # Permite peticiones desde cualquier lugar (puedes limitarlo luego)
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
 )
 
 # Definimos el modelo de datos de entrada
@@ -31,7 +40,7 @@ def preguntar_asesor(datos: ConsultaUsuario):
         # Devolvemos la respuesta final del LLM
         return {
             "user_id": datos.user_id,
-            "pregunta": datos.query,
+            "query": datos.query,
             "respuesta_asesor": respuesta
         }
     except Exception as e:
