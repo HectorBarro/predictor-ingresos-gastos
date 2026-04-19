@@ -16,3 +16,10 @@ llm:
   model_name: "llama3:8b"      # El modelo que descargaste en Ollama
   base_url: "http://localhost:11434" # Dirección por defecto de Ollama
   temperature: 0.0             # 0.0 para respuestas precisas y deterministas
+
+# Configuración del Modelo de Machine Learning (MODIFICAR)
+ml:
+  target_col: "balance_neto"   # Columna objetivo a predecir (definir cuando features.py esté completo)
+  model_output: "blobs/model.joblib"  # Ruta donde se guarda el modelo entrenado
+  test_size: 0.2               # Proporción del dataset usado para validación
+  random_state: 42             # Semilla para reproducibilidad

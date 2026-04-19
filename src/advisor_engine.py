@@ -64,6 +64,7 @@ def process_user_request(user_id, query):
             resultados_gastos=data["resultados_gastos"],
             saldo_proyectado=data["ingresos_proyectado"] - data["gastos_proyectado"]
         )
+    return classification.get("explicacion", "No he podido procesar tu consulta.")
 
 if __name__ == "__main__":
     # Prueba del sistema completo

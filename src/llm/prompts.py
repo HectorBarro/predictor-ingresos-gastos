@@ -57,7 +57,7 @@ Respuesta (json puro):
 
 # Plantilla para Previsión de Saldo (Caso de Uso CU-01)
 # Se rellena con la inferencia del modelo y el resultado de la clasificación
-PREDICCIÓN_SALDO_TEMPLATE = """
+PREDICCION_SALDO_TEMPLATE = """
 Contexto financiero del cliente:
 - Ingresos predichos por el modelo de regresión para el próximo mes: {ingresos_proyectado} €
 - Resultados/pesos del modelo de ingresos: {resultados_ingresos}
@@ -95,5 +95,4 @@ Consulta del usuario: {pregunta_usuario}
 
 Instrucción: Redacta una respuesta amable explicando por qué la compra es o no 
 recomendable basándote en los datos financieros predichos. Compara la cuota mensual con el saldo libre predicho.
-Si la cuota consume más del 50% del margen de ahorro, sé cauteloso en tu recomendación.
 """

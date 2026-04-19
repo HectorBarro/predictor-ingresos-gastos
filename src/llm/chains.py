@@ -1,21 +1,30 @@
 import os
 from langchain_ollama import ChatOllama
 from src.utils import load_config
-from src.llm.prompts import SYSTEM_PROMPT, CLASSIFICATION_TEMPLATE, PREDICCIÓN_SALDO_TEMPLATE, VIABILIDAD_COMPRA_TEMPLATE
+from src.llm.prompts import SYSTEM_PROMPT, CLASSIFICATION_TEMPLATE, PREDICCION_SALDO_TEMPLATE, VIABILIDAD_COMPRA_TEMPLATE
+
+_llm_instance = None
 
 def get_llm():
-    """Configura la conexión con Ollama detectando el entorno (Docker o Local)."""
-    config = load_config()
-    
-    # Prioridad 1: Variable de entorno de Docker (ollama_service)
-    # Prioridad 2: Valor del config.yaml (localhost)
-    base_url = os.environ.get('LLM_BASE_URL', config['llm']['base_url'])
-    
-    return ChatOllama(
-        model=config['llm']['model_name'],
-        base_url=base_url,
-        temperature=config['llm']['temperature']
-    )
+    """
+    Devuelve la instancia singleton de ChatOllama.
+
+    Patrón Singleton: garantiza que solo existe UNA conexión al LLM
+    durante toda la vida de la aplicación. La instancia se crea en la
+    primera llamada y se reutiliza en todas las siguientes.
+    """
+    global _llm_instance
+    if _llm_instance is None:
+        config = load_config()
+        # Prioridad 1: Variable de entorno de Docker (ollama_service)
+        # Prioridad 2: Valor del config.yaml (localhost)
+        base_url = os.environ.get('LLM_BASE_URL', config['llm']['base_url'])
+        _llm_instance = ChatOllama(
+            model=config['llm']['model_name'],
+            base_url=base_url,
+            temperature=config['llm']['temperature']
+        )
+    return _llm_instance
 
 def classify_request(pregunta_usuario):
     """Primer paso: Clasificar la intención del usuario."""
@@ -31,7 +40,7 @@ def classify_request(pregunta_usuario):
 def predict_balance(pregunta_usuario, ingresos_proyectado, resultados_ingresos, gastos_proyectado, resultados_gastos):
     """Previsión de saldo usando la plantilla específica."""
     llm = get_llm()
-    prompt = PREDICCIÓN_SALDO_TEMPLATE.format(
+    prompt = PREDICCION_SALDO_TEMPLATE.format(
         pregunta_usuario=pregunta_usuario,
         ingresos_proyectado=ingresos_proyectado,
         resultados_ingresos=resultados_ingresos,

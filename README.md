@@ -6,7 +6,7 @@ Estructura base para un sistema de prediccion de gastos e ingresos bancarios con
 
 ```
 Predictor Gastos-Ingresos/
-├── datos/
+├── data/
 │   ├── raw/
 │   └── processed/
 ├── notebooks/
