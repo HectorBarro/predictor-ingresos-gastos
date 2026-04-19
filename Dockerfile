@@ -19,9 +19,12 @@ RUN pip install --no-cache-dir -r requirements.txt
 # Copiar todo el contenido del proyecto al contenedor
 COPY . .
 
-# Exponer el puerto de Streamlit
+# Exponer el puerto de Streamlit y el de FastAPI
 EXPOSE 8501
 EXPOSE 8000
+
+# Dar permisos de ejecución al script de arranque
+RUN chmod +x entrypoint.sh
 
 # Comando para arrancar la aplicación
 CMD ["./entrypoint.sh"]

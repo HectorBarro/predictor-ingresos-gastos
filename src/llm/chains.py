@@ -7,11 +7,15 @@ _llm_instance = None
 
 def get_llm():
     """
-    Devuelve la instancia singleton de ChatOllama.
+    Devuelve la instancia singleton de ChatOllama por proceso.
 
-    Patrón Singleton: garantiza que solo existe UNA conexión al LLM
-    durante toda la vida de la aplicación. La instancia se crea en la
-    primera llamada y se reutiliza en todas las siguientes.
+    Patrón Singleton por proceso: garantiza que dentro de un mismo proceso
+    de uvicorn solo se crea una conexión al LLM. La instancia se inicializa
+    en la primera llamada y se reutiliza en las siguientes.
+
+    Nota: si uvicorn arranca con múltiples workers (--workers N), cada
+    proceso hijo tendrá su propia instancia independiente. Esto es
+    el comportamiento correcto y esperado.
     """
     global _llm_instance
     if _llm_instance is None:

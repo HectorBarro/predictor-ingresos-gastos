@@ -20,6 +20,6 @@ llm:
 # Configuración del Modelo de Machine Learning (MODIFICAR)
 ml:
   target_col: "balance_neto"   # Columna objetivo a predecir (definir cuando features.py esté completo)
-  model_output: "blobs/model.joblib"  # Ruta donde se guarda el modelo entrenado
+  model_output: "src/models/model.joblib"  # Ruta donde se guarda el modelo entrenado
   test_size: 0.2               # Proporción del dataset usado para validación
   random_state: 42             # Semilla para reproducibilidad

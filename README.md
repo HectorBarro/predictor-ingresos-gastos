@@ -14,21 +14,28 @@ Predictor Gastos-Ingresos/
 │   └── 02_entrenamiento_xgboost.ipynb
 ├── src/
 │   ├── __init__.py
+│   ├── advisor_engine.py    ← orquestador LLM + ML
+│   ├── utils.py             ← carga de config centralizada
 │   ├── pipeline/
 │   │   ├── cleaning.py
 │   │   └── features.py
 │   ├── models/
 │   │   ├── train.py
-│   │   └── predict.py
+│   │   ├── predict.py
+│   │   └── model.joblib     ← modelo entrenado (generado al entrenar)
 │   ├── llm/
 │   │   ├── chains.py
 │   │   └── prompts.py
+│   ├── interface/
+│   │   └── app.py           ← interfaz Streamlit
 │   └── api/
-│       └── main.py
+│       └── main.py          ← backend FastAPI
 ├── config/
 │   └── config.yaml
 ├── requirements.txt
 ├── Dockerfile
+├── docker-compose.yml
+├── entrypoint.sh
 └── README.md
 ```
 
@@ -44,7 +51,7 @@ pip install -r requirements.txt
 3. Entrenar modelo:
 
 ```bash
-python -m src.models.train --input datos/processed/train.csv --target target --output models/model.joblib
+python -m src.models.train --input data/processed/ABT_featured.csv --target balance_neto --output src/models/model.joblib
 ```
 
 4. Ejecutar API:

@@ -1,5 +1,5 @@
 import pandas as pd
-import os
+from pathlib import Path
 from src.utils import load_config
 
 def clean_movements(df_raw):
@@ -37,18 +37,18 @@ def run_cleaning_pipeline():
     sep = config.get('data_format', {}).get('separator', ';')
 
     # Carga y limpieza individual
-    df_movs = pd.read_csv(os.path.join(raw_path, config['paths']['files']['movements']), sep=sep)
+    df_movs = pd.read_csv(Path(raw_path) / config['paths']['files']['movements'], sep=sep)
     df_clean_movs = clean_movements(df_movs)
 
-    df_clients = pd.read_csv(os.path.join(raw_path, config['paths']['files']['clients']), sep=sep)
+    df_clients = pd.read_csv(Path(raw_path) / config['paths']['files']['clients'], sep=sep)
     df_clean_clients = clean_clients(df_clients)
 
     # Unión (Creación del ABT)
     df_abt = create_abt(df_clean_clients, df_clean_movs)
 
     # Persistencia (Guardado)
-    os.makedirs(processed_path, exist_ok=True)
-    output_file = os.path.join(processed_path, config['paths']['files']['cleaned'])
+    output_file = Path(processed_path) / config['paths']['files']['cleaned']
+    output_file.parent.mkdir(parents=True, exist_ok=True)
     df_abt.to_csv(output_file, index=False)
 
 if __name__ == "__main__":
