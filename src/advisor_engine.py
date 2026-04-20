@@ -1,7 +1,7 @@
 import json
 from src.llm.chains import classify_request, predict_balance, viability_purchase
 
-def get_mock_xgboost_data(user_id):
+def get_xgboost_data(user_id):
     """
     Simula la llamada al modelo XGBoost de tus compañeros.
     Aquí es donde en el futuro cargarás el .pkl y harás el model.predict()
@@ -33,7 +33,7 @@ def process_user_request(user_id, query):
         return classification.get("explicacion", "Lo siento, no he podido entender tu consulta.")
 
     # Si es una de las otras categorias necesitaremos los datos del modelo XGBoost y hacemos la consulta correspondiente
-    data = get_mock_xgboost_data(user_id)
+    data = get_xgboost_data(user_id)
     
     if categoria == "PREDICCION":
         return predict_balance(
