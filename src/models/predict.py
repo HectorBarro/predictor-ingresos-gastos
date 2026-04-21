@@ -74,6 +74,20 @@ def run_inference(model_ing_path: Path, model_gas_path: Path,
         'GAS_LAG1':              df.get('GAS_LAG1', pd.Series([None]*len(df))).values,
     })
 
+    # --- Añadir contexto de Riqueza/Saldos para proyecciones de compras ---
+    cols_patrimonio = [
+        'VISTA_DMK_CT', 'PASIVO_DMK_CT', 'PLAZO_DMK_CT',
+        'FONDOS_DMK_CT', 'PLANES_DMK_CT', 'VALORES_DMK_CT'
+    ]
+    for col in cols_patrimonio:
+        if col in df.columns:
+            resultado[col] = df[col]
+            
+    # --- Añadir desglose de categorías para justificación del LLM ---
+    cols_cat = [c for c in df.columns if c.startswith('CAT_') and (c.endswith('_IN') or c.endswith('_OUT'))]
+    for col in cols_cat:
+        resultado[col] = df[col]
+
     # Enriquecer con señal de ahorro/déficit
     resultado['ALERTA_DEFICIT'] = (resultado['PRED_BALANCE_EUR'] < 0).astype(int)
     resultado['VARIACION_ING_PCT'] = (
