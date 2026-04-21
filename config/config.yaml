@@ -1,15 +1,22 @@
 paths:
   raw_data: data/raw # Ruta de los datos sin procesar
   processed_data: data/processed # Ruta de los datos procesados
-  
+
   files: # Nombres de los archivos
-    clients: "DATOS_CLIENTE_USUARIO.txt"
-    movements: "MOVIMIENTOS_CUENTA.txt"
+    clients: "DATOS_CLIENTE_USC.txt"
+    movements: "MOVIMIENTOS_CUENTA_TARJETA_USC.txt"
     cleaned: "ABT_cleaned.csv"
     featured: "ABT_featured.csv"
+    valid_ids: "clientes_validos_ids.csv"
+    clients_vip: "clientes_vip_para_merge.csv"
 
 data_format:
-  separator: "\t" # Separador de los datos
+  separator: "\t" # Separador de los datos (tabulador)
+
+# Parámetros de limpieza
+cleaning:
+  outlier_quantile_low: 0.001    # Percentil inferior para capping de importes
+  outlier_quantile_high: 0.999   # Percentil superior para capping de importes
 
 # Configuración del Modelo de Lenguaje (LLM)
 llm:
@@ -17,9 +24,10 @@ llm:
   base_url: "http://localhost:11434" # Dirección por defecto de Ollama
   temperature: 0.0             # 0.0 para respuestas precisas y deterministas
 
-# Configuración del Modelo de Machine Learning (MODIFICAR)
+# Configuración del Modelo de Machine Learning
 ml:
-  target_col: "balance_neto"   # Columna objetivo a predecir (definir cuando features.py esté completo)
+  target_ingresos: "TARGET_INGRESOS_PROX_MES"
+  target_gastos: "TARGET_GASTOS_PROX_MES"
   model_output: "src/models/model.joblib"  # Ruta donde se guarda el modelo entrenado
   test_size: 0.2               # Proporción del dataset usado para validación
   random_state: 42             # Semilla para reproducibilidad
