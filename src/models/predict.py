@@ -6,7 +6,7 @@ import joblib
 import pandas as pd
 
 from src.utils import load_config
-from src.models.train import get_feature_columns, COLS_EXCLUIR
+from src.models.train import COLS_EXCLUIR
 
 
 def run_inference(model_ing_path: Path, model_gas_path: Path,
@@ -58,20 +58,26 @@ def run_inference(model_ing_path: Path, model_gas_path: Path,
     pred_gas = model_gas.predict(df_clean[features_gas])
 
     # Construcción del resultado: solo columnas identificadoras + predicciones
+    # Las variables de contexto ahora vienen del mes M3 (el más reciente de la ventana)
+    col_ing_actual = 'M3_TOTAL_INGRESOS_MES'
+    col_gas_actual = 'M3_TOTAL_GASTOS_MES'
+
     resultado = pd.DataFrame({
         'CLIENTE_ID':            df['CLIENTE_ID'],
-        'MES_HISTORICO':         df['MES'],          # Mes en que se basan los datos (12)
-        'MES_PREDICCION':        (df['MES'] % 12) + 1,      # Mes que se predice (12->1, 11->12)
-        'PRED_INGRESOS_EUR':     pred_ing.clip(min=0),  # Sin negativos
+        'MES_PREDICCION':        1,                            # Predice enero
+        'PRED_INGRESOS_EUR':     pred_ing.clip(min=0),         # Sin negativos
         'PRED_GASTOS_EUR':       pred_gas.clip(min=0),
         'PRED_BALANCE_EUR':      pred_ing - pred_gas,
-        # Variables de contexto útiles para el LLM
-        'INGRESOS_MES_ACTUAL':   df.get('TOTAL_INGRESOS_MES', pd.Series([None]*len(df))).values,
-        'GASTOS_MES_ACTUAL':     df.get('TOTAL_GASTOS_MES',   pd.Series([None]*len(df))).values,
-        'BALANCE_MES_ACTUAL':    (df.get('TOTAL_INGRESOS_MES', pd.Series([0]*len(df))) -
-                                   df.get('TOTAL_GASTOS_MES',   pd.Series([0]*len(df)))).values,
-        'ING_LAG1':              df.get('ING_LAG1', pd.Series([None]*len(df))).values,
-        'GAS_LAG1':              df.get('GAS_LAG1', pd.Series([None]*len(df))).values,
+        # Variables de contexto útiles para el LLM (mes M3 = el más reciente de la ventana)
+        'INGRESOS_MES_ACTUAL':   df.get(col_ing_actual, pd.Series([None]*len(df))).values,
+        'GASTOS_MES_ACTUAL':     df.get(col_gas_actual, pd.Series([None]*len(df))).values,
+        'BALANCE_MES_ACTUAL':    (df.get(col_ing_actual, pd.Series([0]*len(df))) -
+                                   df.get(col_gas_actual, pd.Series([0]*len(df)))).values,
+        # Tendencias calculadas durante la ventana (muy útiles para el LLM)
+        'TENDENCIA_ING':         df.get('TENDENCIA_ING', pd.Series([None]*len(df))).values,
+        'TENDENCIA_GAS':         df.get('TENDENCIA_GAS', pd.Series([None]*len(df))).values,
+        'MEDIA_ING_3M':          df.get('MEDIA_ING_3M',  pd.Series([None]*len(df))).values,
+        'MEDIA_GAS_3M':          df.get('MEDIA_GAS_3M',  pd.Series([None]*len(df))).values,
     })
 
     # --- Añadir contexto de Riqueza/Saldos para proyecciones de compras ---
@@ -82,9 +88,10 @@ def run_inference(model_ing_path: Path, model_gas_path: Path,
     for col in cols_patrimonio:
         if col in df.columns:
             resultado[col] = df[col]
-            
-    # --- Añadir desglose de categorías para justificación del LLM ---
-    cols_cat = [c for c in df.columns if c.startswith('CAT_') and (c.endswith('_IN') or c.endswith('_OUT'))]
+
+    # --- Añadir desglose de categorías M3 (mes más reciente) para justificación del LLM ---
+    # Usamos las columnas M3_CAT_* ya que representan el comportamiento más reciente
+    cols_cat = [c for c in df.columns if c.startswith('M3_CAT_') and (c.endswith('_IN') or c.endswith('_OUT'))]
     for col in cols_cat:
         resultado[col] = df[col]
 

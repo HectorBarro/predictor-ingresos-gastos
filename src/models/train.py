@@ -1,11 +1,13 @@
 from __future__ import annotations
 
+import json
+from datetime import datetime
 from pathlib import Path
 
 import joblib
 import pandas as pd
 from sklearn.metrics import mean_absolute_error
-from sklearn.model_selection import KFold, cross_val_score, train_test_split
+from sklearn.model_selection import KFold, cross_val_score
 from xgboost import XGBRegressor
 
 from src.utils import load_config
@@ -36,7 +38,6 @@ def train_single_model(
     y_train: pd.Series,
     X_test: pd.DataFrame,
     y_test: pd.Series,
-    target_name: str,
     model_path: Path,
     random_state: int = 42,
 ) -> dict:
@@ -51,7 +52,6 @@ def train_single_model(
     ----------
     X_train, y_train : datos de entrenamiento
     X_test, y_test   : datos de evaluacion final (nunca vistos durante el fit)
-    target_name      : nombre del target (para los prints)
     model_path       : ruta donde se guarda el modelo entrenado (.joblib)
     random_state     : semilla de reproducibilidad
 
@@ -145,45 +145,43 @@ def run_training_pipeline() -> None:
     config = load_config()
     processed_path = Path(config['paths']['processed_data'])
     random_state = config.get('ml', {}).get('random_state', 42)
-    test_size = config.get('ml', {}).get('test_size', 0.2)
 
-    # --- 1. Cargar tablón de entrenamiento ---
-    input_file = processed_path / config['paths']['files']['featured']
-    print(f"[>] Cargando ABT de entrenamiento desde: {input_file}")
-    df = pd.read_csv(input_file, low_memory=False)
-    print(f"    {df.shape[0]:,} filas x {df.shape[1]} columnas.")
+    # --- 1. Cargar los tablones de entrenamiento y test ---
+    train_file = processed_path / config['paths']['files']['featured_train']
+    test_file  = processed_path / config['paths']['files']['featured_test']
+    print(f"[>] Cargando ABT_featured_train desde: {train_file}")
+    df_train = pd.read_csv(train_file, low_memory=False)
+    print(f"[>] Cargando ABT_featured_test  desde: {test_file}")
+    df_test  = pd.read_csv(test_file,  low_memory=False)
+    print(f"    Train: {df_train.shape[0]:,} clientes | Test: {df_test.shape[0]:,} clientes")
+    print(f"    {df_train.shape[1]} columnas por tablon.")
 
     target_ing = config.get('ml', {}).get('target_ingresos', 'TARGET_INGRESOS_PROX_MES')
-    target_gas = config.get('ml', {}).get('target_gastos', 'TARGET_GASTOS_PROX_MES')
+    target_gas = config.get('ml', {}).get('target_gastos',   'TARGET_GASTOS_PROX_MES')
 
     # --- 2. Preparar features para cada modelo ---
-    features_ing = get_feature_columns(df, target_ing)
-    features_gas = get_feature_columns(df, target_gas)
+    features_ing = get_feature_columns(df_train, target_ing)
+    features_gas = get_feature_columns(df_train, target_gas)
 
-    X_ing = df[features_ing]
-    y_ing = df[target_ing]
+    X_ing_tr = df_train[features_ing]
+    y_ing_tr = df_train[target_ing]
+    X_ing_te = df_test[features_ing]
+    y_ing_te = df_test[target_ing]
 
-    X_gas = df[features_gas]
-    y_gas = df[target_gas]
+    X_gas_tr = df_train[features_gas]
+    y_gas_tr = df_train[target_gas]
+    X_gas_te = df_test[features_gas]
+    y_gas_te = df_test[target_gas]
 
     print(f"    Features modelo ingresos: {len(features_ing)} columnas.")
     print(f"    Features modelo gastos:   {len(features_gas)} columnas.")
 
-    # --- 3. Split train / test (mismo corte para los dos modelos) ---
-    X_ing_tr, X_ing_te, y_ing_tr, y_ing_te = train_test_split(
-        X_ing, y_ing, test_size=test_size, random_state=random_state
-    )
-    X_gas_tr, X_gas_te, y_gas_tr, y_gas_te = train_test_split(
-        X_gas, y_gas, test_size=test_size, random_state=random_state
-    )
-    print(f"    Train: {len(X_ing_tr):,} | Test: {len(X_ing_te):,}")
-
     # --- 4. Modelo de INGRESOS ---
     print("\n[INGRESOS] Entrenando modelo de ingresos...")
-    model_ing_path = Path(config['ml']['model_output'].replace('model.joblib', 'model_ingresos.joblib'))
+    model_ing_path = Path(config['ml']['model_output_ingresos'])
     res_ing = train_single_model(
         X_ing_tr, y_ing_tr, X_ing_te, y_ing_te,
-        target_name='INGRESOS', model_path=model_ing_path,
+        model_path=model_ing_path,
         random_state=random_state
     )
     print(f"  CV MAE (5-fold):    +/- {res_ing['mae_cv']:.2f} EUR  (std: {res_ing['std_cv']:.2f})")
@@ -194,10 +192,10 @@ def run_training_pipeline() -> None:
 
     # --- 5. Modelo de GASTOS ---
     print("\n[GASTOS] Entrenando modelo de gastos...")
-    model_gas_path = Path(config['ml']['model_output'].replace('model.joblib', 'model_gastos.joblib'))
+    model_gas_path = Path(config['ml']['model_output_gastos'])
     res_gas = train_single_model(
         X_gas_tr, y_gas_tr, X_gas_te, y_gas_te,
-        target_name='GASTOS', model_path=model_gas_path,
+        model_path=model_gas_path,
         random_state=random_state
     )
     print(f"  CV MAE (5-fold):    +/- {res_gas['mae_cv']:.2f} EUR  (std: {res_gas['std_cv']:.2f})")
@@ -206,20 +204,38 @@ def run_training_pipeline() -> None:
     print(f"  Error relativo:         {res_gas['error_relativo']:.1f} %")
     show_feature_importance(res_gas['modelo'], features_gas)
 
-    # --- 6. Guardar predicciones del test para analisis posterior ---
-    df_eval = df.loc[X_ing_te.index, ['CLIENTE_ID', 'MES']].copy()
-    df_eval['y_real_ingresos']    = res_ing['y_test'].values
-    df_eval['y_pred_ingresos']    = res_ing['predicciones_test']
-    df_eval['y_real_gastos']      = res_gas['y_test'].values
-    df_eval['y_pred_gastos']      = res_gas['predicciones_test']
-    df_eval['error_ing']          = abs(df_eval['y_real_ingresos'] - df_eval['y_pred_ingresos'])
-    df_eval['error_gas']          = abs(df_eval['y_real_gastos']   - df_eval['y_pred_gastos'])
-
-    eval_path = processed_path / 'evaluacion_test.csv'
-    df_eval.to_csv(eval_path, index=False)
-    print(f"\n[OK] Evaluacion de test guardada en: {eval_path}")
-    print(f"[OK] Modelo ingresos guardado en:    {model_ing_path}")
+    # --- 6. Guardar modelos ---
+    print(f"\n[OK] Modelo ingresos guardado en:    {model_ing_path}")
     print(f"[OK] Modelo gastos  guardado en:    {model_gas_path}")
+
+    # --- 7. Guardar métricas en JSON ---
+    metricas = {
+        "timestamp": datetime.now().isoformat(timespec='seconds'),
+        "n_train": len(df_train),
+        "n_test": len(df_test),
+        "modelos": {
+            "ingresos": {
+                "mae_cv":          round(res_ing['mae_cv'],        2),
+                "std_cv":          round(res_ing['std_cv'],        2),
+                "mae_test":        round(res_ing['mae_test'],      2),
+                "error_relativo_pct": round(res_ing['error_relativo'], 2),
+                "media_real":      round(res_ing['media_real'],   2),
+                "n_features":      len(features_ing),
+            },
+            "gastos": {
+                "mae_cv":          round(res_gas['mae_cv'],        2),
+                "std_cv":          round(res_gas['std_cv'],        2),
+                "mae_test":        round(res_gas['mae_test'],      2),
+                "error_relativo_pct": round(res_gas['error_relativo'], 2),
+                "media_real":      round(res_gas['media_real'],   2),
+                "n_features":      len(features_gas),
+            },
+        },
+    }
+    metrics_path = model_ing_path.parent / "metricas_entrenamiento.json"
+    with open(metrics_path, 'w', encoding='utf-8') as f:
+        json.dump(metricas, f, indent=2, ensure_ascii=False)
+    print(f"[OK] Métricas guardadas en:          {metrics_path}")
 
 
 if __name__ == "__main__":

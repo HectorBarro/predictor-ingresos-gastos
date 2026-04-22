@@ -6,8 +6,9 @@ paths:
     clients: "DATOS_CLIENTE_USC.txt"
     movements: "MOVIMIENTOS_CUENTA_TARJETA_USC.txt"
     cleaned: "ABT_cleaned.csv"
-    featured: "ABT_featured.csv"
-    valid_ids: "clientes_validos_ids.csv"
+    featured_train: "ABT_featured_train.csv"
+    featured_test: "ABT_featured_test.csv"
+    featured_futuro: "ABT_featured_futuro.csv" # Todos los clientes, ventana [Oct,Nov,Dic] → predice Enero
     clients_vip: "clientes_vip_para_merge.csv"
 
 data_format:
@@ -15,19 +16,20 @@ data_format:
 
 # Parámetros de limpieza
 cleaning:
-  outlier_quantile_low: 0.001    # Percentil inferior para capping de importes
-  outlier_quantile_high: 0.999   # Percentil superior para capping de importes
+  outlier_quantile_low: 0.001 # Percentil inferior para capping de importes
+  outlier_quantile_high: 0.999 # Percentil superior para capping de importes
 
 # Configuración del Modelo de Lenguaje (LLM)
 llm:
-  model_name: "llama3:8b"      # El modelo que descargaste en Ollama
+  model_name: "llama3:8b" # El modelo que descargaste en Ollama
   base_url: "http://localhost:11434" # Dirección por defecto de Ollama
-  temperature: 0.0             # 0.0 para respuestas precisas y deterministas
+  temperature: 0.0 # 0.0 para respuestas precisas y deterministas
 
 # Configuración del Modelo de Machine Learning
 ml:
   target_ingresos: "TARGET_INGRESOS_PROX_MES"
   target_gastos: "TARGET_GASTOS_PROX_MES"
-  model_output: "src/models/model.joblib"  # Ruta donde se guarda el modelo entrenado
-  test_size: 0.2               # Proporción del dataset usado para validación
-  random_state: 42             # Semilla para reproducibilidad
+  model_output_ingresos: "src/models/model_ingresos.joblib" # Ruta donde se guarda el modelo entrenado
+  model_output_gastos: "src/models/model_gastos.joblib" # Ruta donde se guarda el modelo entrenado
+  test_size: 0.2 # Proporción del dataset usado para validación
+  random_state: 42 # Semilla para reproducibilidad

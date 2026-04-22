@@ -3,9 +3,7 @@ from pathlib import Path
 from src.utils import load_config
 
 
-# ---------------------------------------------------------------------------
 # Función auxiliar: mapear día relativo (1-115) al mes real (9-12)
-# ---------------------------------------------------------------------------
 def asignar_mes(dia):
     """
     Convierte el número de día relativo (1-115) al mes del calendario (9-12).
@@ -24,9 +22,8 @@ def asignar_mes(dia):
         return 12
 
 
-# ---------------------------------------------------------------------------
+
 # Función auxiliar: asignar categoría agrupada
-# ---------------------------------------------------------------------------
 def agrupar_final(desc):
     """
     Clasifica cada transacción en una de las 10 macrocategorías de negocio.
@@ -97,13 +94,11 @@ def agrupar_final(desc):
     return 'CAT_RESTO'
 
 
-# ---------------------------------------------------------------------------
 # Pipeline de limpieza de clientes (desde el fichero bruto)
-# ---------------------------------------------------------------------------
 def clean_clients(df_raw, valid_ids=None):
     """
     Procesa el fichero bruto DATOS_CLIENTE_USC.txt y genera el perfil de
-    cliente limpio equivalente a clientes_vip_para_merge.csv del notebook 01.
+    cliente limpio. 
 
     Pasos:
       1. Filtrar solo meses 9, 10, 11, 12 (columna FECHA ya es el número de mes)
@@ -160,7 +155,7 @@ def clean_clients(df_raw, valid_ids=None):
     # 6. TOTAL_SEGUROS: numero total de seguros de cualquier tipo
     df['TOTAL_SEGUROS'] = df[cols_seguros].sum(axis=1)
 
-    # 7. Seleccionar columnas relevantes para el ABT (igual que clientes_vip)
+    # 7. Seleccionar columnas relevantes para el ABT
     cols_seleccionadas = [
         'CLIENTE_ID', 'FECHA',
         'AMBITO_CLIENTE', 'MESES_ANTIGUEDAD_CLIENTE',
@@ -350,11 +345,6 @@ def run_cleaning_pipeline():
     vip_path = processed_path / config['paths']['files']['clients_vip']
     df_clients.to_csv(vip_path, index=False)
     print(f"    Perfil de clientes guardado en: {vip_path}")
-
-    # Guardar IDs validos para auditoria
-    valid_ids_path = processed_path / config['paths']['files']['valid_ids']
-    pd.Series(valid_ids, name='CLIENTE_ID').to_csv(valid_ids_path, index=False)
-    print(f"    IDs validos guardados en: {valid_ids_path}")
 
     # --- 2. Cargar y limpiar movimientos ---
     print("[>] Cargando movimientos brutos...")
