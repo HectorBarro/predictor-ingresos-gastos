@@ -205,7 +205,7 @@ if prompt := st.chat_input("¿En qué puedo ayudarte hoy?"):
 
         placeholder.markdown(respuesta)
         if data:
-            with st.expander("Ver datos de contexto del modelo"):
+            with st.expander("Ver predicciones del modelo"):
                 st.json(data)
                 
         st.session_state.messages.append({
