@@ -183,6 +183,7 @@ if prompt := st.chat_input("¿En qué puedo ayudarte hoy?"):
 
         placeholder = st.empty()
         placeholder.markdown("_Pensando..._")
+        data = {}
 
         try:
             response = requests.post(
@@ -193,6 +194,7 @@ if prompt := st.chat_input("¿En qué puedo ayudarte hoy?"):
             response.raise_for_status()
             datos = response.json()
             respuesta = datos.get("respuesta_asesor", "No se recibió respuesta del asesor.")
+            data = datos.get("data", 'No hay datos')
         except requests.exceptions.ConnectionError:
             respuesta = ("No se pudo conectar con la API. "
                             "Asegúrate de que el servidor esté corriendo (`uvicorn src.api.main:app`).")
@@ -202,4 +204,12 @@ if prompt := st.chat_input("¿En qué puedo ayudarte hoy?"):
             respuesta = f"Error inesperado: {str(e)}"
 
         placeholder.markdown(respuesta)
-        st.session_state.messages.append({"role": "assistant", "content": respuesta})
+        if data:
+            with st.expander("Ver datos de contexto del modelo"):
+                st.json(data)
+                
+        st.session_state.messages.append({
+            "role": "assistant", 
+            "content": respuesta,
+            "data": data
+        })

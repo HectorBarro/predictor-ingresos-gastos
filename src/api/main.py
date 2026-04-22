@@ -35,13 +35,14 @@ def preguntar_asesor(datos: ConsultaUsuario):
     """
     try:
         # Llamamos al orquestador que ya tienes configurado
-        respuesta = process_user_request(user_id=datos.user_id, query=datos.query)
+        respuesta, data = process_user_request(user_id=datos.user_id, query=datos.query)
         
         # Devolvemos la respuesta final del LLM
         return {
             "user_id": datos.user_id,
             "query": datos.query,
-            "respuesta_asesor": respuesta
+            "respuesta_asesor": respuesta,
+            "data": data
         }
     except Exception as e:
         # Si algo falla en el motor, lanzamos un error 500

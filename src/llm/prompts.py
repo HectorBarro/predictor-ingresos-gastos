@@ -63,7 +63,7 @@ Contexto financiero del cliente:
 - Resultados/pesos del modelo de ingresos: {resultados_ingresos}
 - Gastos predichos por el modelo de regresión para el próximo mes: {gastos_proyectado} €
 - Resultados/pesos del modelo de gastos: {resultados_gastos}
-- Margen de error de la predicción: 15%
+- Margen de error de la predicción
 
 Consulta del usuario: {pregunta_usuario}
 
@@ -84,7 +84,7 @@ Análisis de Compra Extraordinaria:
 - Gastos predichos por el modelo de regresión para el próximo mes: {gastos_proyectado} €
 - Resultados/pesos del modelo de gastos: {resultados_gastos}
 - Saldo libre proyectado (ingresos - gastos): {saldo_proyectado} €
-- Margen de error de la predicción: 15%
+- Margen de error de la predicción
 
 LÓGICA DE DECISIÓN (Para tu análisis interno):
 1. Zona Verde: Si la cuota es MENOS del 15% del margen de ahorro -> Compra muy segura. Sé entusiasta.

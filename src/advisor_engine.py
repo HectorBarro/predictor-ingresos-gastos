@@ -60,10 +60,7 @@ def get_xgboost_data(user_id):
     df_abt         = r['df_abt']
 
     # Validar que el usuario existe en el dataset
-    rows = df_abt[df_abt["CLIENTE_ID"] == int(user_id)]
-    if rows.empty:
-        raise ValueError(f"Cliente {user_id} no encontrado en el dataset de predicción.")
-    row = rows.iloc[-1:]
+    row = df_abt[df_abt["CLIENTE_ID"] == int(user_id)]
 
     # Predicciones usando feature_names_in_ del modelo (contrato exacto del training)
     # Esto garantiza que las columnas y su orden coinciden con lo que vio el modelo
@@ -126,7 +123,7 @@ def process_user_request(user_id, query):
             resultados_ingresos=data["resultados_ingresos"],
             gastos_proyectado=data["gastos_proyectado"],
             resultados_gastos=data["resultados_gastos"]
-        )
+        ), data
     
     if categoria == "SIMULACION":
 
@@ -147,7 +144,7 @@ def process_user_request(user_id, query):
             gastos_proyectado=data["gastos_proyectado"],
             resultados_gastos=data["resultados_gastos"],
             saldo_proyectado=data["ingresos_proyectado"] - data["gastos_proyectado"]
-        )
+        ), data
     return classification.get("explicacion", "No he podido procesar tu consulta.")
 
 if __name__ == "__main__":
