@@ -83,6 +83,11 @@ with col_user:
         options=lista_usuarios,
         label_visibility="collapsed",
     )
+    
+    # Limpiar historial de chat si cambia el usuario seleccionado
+    if st.session_state.get("current_user") != usuario_seleccionado:
+        st.session_state.current_user = usuario_seleccionado
+        st.session_state.messages = []
 
 st.divider()
 
