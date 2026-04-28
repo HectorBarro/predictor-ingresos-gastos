@@ -4,7 +4,8 @@ import plotly.express as px
 import plotly.graph_objects as go
 import requests
 from pathlib import Path
-from src.utils import load_config
+from src.utils import load_config, extraer_categorias
+from src.advisor_engine import get_xgboost_data
 
 # URL base de la API (ajustar si cambia el puerto o host)
 API_URL = "http://localhost:8000"
@@ -92,7 +93,7 @@ fila = df_abt[df_abt["CLIENTE_ID"].astype(str) == str(usuario_seleccionado)].ilo
 c1, c2 = st.columns(2)
 
 with c1:
-    st.markdown("### Tendencia de Balance Neto (3 meses históricos)")
+    st.markdown("### Tendencia de Balance Neto (Histórico + Proyectado)")
 
     balances = [
         float(fila["M1_BALANCE_NETO"]),
@@ -101,46 +102,72 @@ with c1:
     ]
     meses_hist = ["Mes -2", "Mes -1", "Mes actual"]
 
+    try:
+        data_pred = get_xgboost_data(usuario_seleccionado)
+        balance_pred = data_pred["ingresos_proyectado"] - data_pred["gastos_proyectado"]
+        balances_totales = balances + [balance_pred]
+        meses_totales = meses_hist + ["Próximo Mes"]
+    except Exception as e:
+        balances_totales = balances
+        meses_totales = meses_hist
+
     fig_lineas = go.Figure()
+    
+    # Trazo histórico (solo línea para la leyenda)
     fig_lineas.add_trace(go.Scatter(
         x=meses_hist,
         y=balances,
-        name="Balance Neto",
-        mode="lines+markers",
-        line=dict(color="#004F9E", width=4),
-        marker=dict(size=8),
+        name="Histórico",
+        mode="lines",
+        line=dict(color="#004F9E", width=4)
     ))
+    
+    # Trazo histórico (solo puntos visibles en gráfico, no en leyenda)
+    fig_lineas.add_trace(go.Scatter(
+        x=meses_hist,
+        y=balances,
+        showlegend=False,
+        mode="markers",
+        marker=dict(color="#004F9E", size=8),
+        hoverinfo="skip"
+    ))
+    
+    # Trazo predictivo conectando M3 con la predicción
+    if len(balances_totales) > 3:
+        # Línea punteada (limpia para la leyenda)
+        fig_lineas.add_trace(go.Scatter(
+            x=[meses_hist[-1], meses_totales[-1]],
+            y=[balances[-1], balances_totales[-1]],
+            name="Proyección",
+            mode="lines",
+            line=dict(color="#004F9E", width=4, dash='dash')
+        ))
+        
+        # Puntos predictivos visibles en gráfico, no en leyenda
+        fig_lineas.add_trace(go.Scatter(
+            x=[meses_hist[-1], meses_totales[-1]],
+            y=[balances[-1], balances_totales[-1]],
+            showlegend=False,
+            mode="markers",
+            marker=dict(color="#004F9E", size=8),
+            hoverinfo="skip"
+        ))
+
     fig_lineas.update_layout(
         height=350,
         margin=dict(l=0, r=0, t=10, b=0),
         plot_bgcolor="white",
         yaxis_title="€",
+        showlegend=True,
+        legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="right", x=1, itemwidth=70)
     )
     st.plotly_chart(fig_lineas, use_container_width=True)
 
 with c2:
     st.markdown("### Distribución de Gastos (Mes actual - M3)")
 
-    # Columnas de categorías de gasto del mes más reciente (M3)
-    cat_cols = {
-        "Consumo Básico":     "M3_CAT_CONSUMO_BASICO_OUT",
-        "Ingresos Fijos":     "M3_CAT_INGRESOS_FIJOS_OUT",
-        "Ingresos Variables": "M3_CAT_INGRESOS_VARIABLES_OUT",
-        "Mov. Monetarios":    "M3_CAT_MOVIMIENTOS_MONETARIOS_OUT",
-        "Negocio":            "M3_CAT_NEGOCIO_OUT",
-        "No Categorizado":    "M3_CAT_NO_CATEGORIZADO_OUT",
-        "Ocio":               "M3_CAT_OCIO_OUT",
-        "Resto":              "M3_CAT_RESTO_OUT",
-        "Suministros":        "M3_CAT_SUMINISTROS_OUT",
-        "Transporte":         "M3_CAT_TRANSPORTE_OUT",
-        "Vivienda/Finanzas":  "M3_CAT_VIVIENDA_FINANZAS_OUT",
-    }
-
-    valores_cat = {
-        nombre: float(fila[col])
-        for nombre, col in cat_cols.items()
-        if col in fila.index and float(fila[col]) > 0
-    }
+    # Extraer categorías de gastos de M3 usando la función compartida
+    valores_cat = extraer_categorias(fila, tipo="OUT")
 
     if valores_cat:
         df_donut = pd.DataFrame({
@@ -195,6 +222,7 @@ if prompt := st.chat_input("¿En qué puedo ayudarte hoy?"):
             datos = response.json()
             respuesta = datos.get("respuesta_asesor", "No se recibió respuesta del asesor.")
             data = datos.get("data", 'No hay datos')
+            
         except requests.exceptions.ConnectionError:
             respuesta = ("No se pudo conectar con la API. "
                             "Asegúrate de que el servidor esté corriendo (`uvicorn src.api.main:app`).")
@@ -204,9 +232,16 @@ if prompt := st.chat_input("¿En qué puedo ayudarte hoy?"):
             respuesta = f"Error inesperado: {str(e)}"
 
         placeholder.markdown(respuesta)
-        if data:
-            with st.expander("Ver predicciones del modelo"):
-                st.json(data)
+        if data and isinstance(data, dict):
+            with st.expander("📊 Ver predicciones del modelo"):
+                col_ing, col_gas, col_bal = st.columns(3)
+                ingresos = data.get("ingresos_proyectado", 0)
+                gastos = data.get("gastos_proyectado", 0)
+                balance = ingresos - gastos
+                
+                col_ing.metric("Ingresos Proyectados", f"{ingresos:.2f} €")
+                col_gas.metric("Gastos Proyectados", f"{gastos:.2f} €")
+                col_bal.metric("Balance Neto", f"{balance:.2f} €")
                 
         st.session_state.messages.append({
             "role": "assistant", 

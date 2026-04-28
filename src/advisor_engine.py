@@ -3,7 +3,7 @@ from pathlib import Path
 import pandas as pd
 import joblib
 from src.llm.chains import classify_request, predict_balance, viability_purchase
-from src.utils import load_config
+from src.utils import load_config, extraer_categorias
 
 # ---------------------------------------------------------------------------
 # Carga perezosa (lazy loading) de modelos y dataset
@@ -68,12 +68,8 @@ def get_xgboost_data(user_id):
     gastos_pred   = float(model_gastos.predict(row[model_gastos.feature_names_in_])[0])
 
     # Generar resumen de categorías del mes actual (M3) para dar contexto al LLM
-    row_dict = row.iloc[0].to_dict()
-    
-    gastos_dict = {k.replace('M3_CAT_', '').replace('_OUT', '').replace('_', ' ').title(): v 
-                    for k, v in row_dict.items() if k.startswith('M3_CAT_') and k.endswith('_OUT') and v > 0}
-    ingresos_dict = {k.replace('M3_CAT_', '').replace('_IN', '').replace('_', ' ').title(): v 
-                    for k, v in row_dict.items() if k.startswith('M3_CAT_') and k.endswith('_IN') and v > 0}
+    gastos_dict = extraer_categorias(row.iloc[0], tipo="OUT")
+    ingresos_dict = extraer_categorias(row.iloc[0], tipo="IN")
 
     total_gastos = sum(gastos_dict.values())
     if total_gastos > 0:
@@ -103,7 +99,7 @@ def process_user_request(user_id, query):
     # Clasificar la intención
     raw_classification = classify_request(query)
     
-    # Tip para Groq: A veces envuelven el JSON en bloques de código ```json ... ```
+    # Groq a veces envuelve el JSON en bloques de código ```json ... ```
     # Intentamos limpiar por si acaso
     raw_classification = raw_classification.replace("```json", "").replace("```", "").strip()
     
@@ -133,7 +129,7 @@ def process_user_request(user_id, query):
             gastos_proyectado=data["gastos_proyectado"],
             resultados_gastos=data["resultados_gastos"]
         )
-        return respuesta, data  # Correcto: 2 valores
+        return respuesta, data 
     
     if categoria == "SIMULACION":
         plazo_raw = classification.get("plazo")
@@ -156,7 +152,7 @@ def process_user_request(user_id, query):
             resultados_gastos=data["resultados_gastos"],
             saldo_proyectado=data["ingresos_proyectado"] - data["gastos_proyectado"]
         )
-        return respuesta, data  # Correcto: 2 valores
+        return respuesta, data  
 
     # Caso por defecto: DEVOLVEMOS TUPLA
     return classification.get("explicacion", "No he podido procesar tu consulta."), data
