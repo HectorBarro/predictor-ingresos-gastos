@@ -39,7 +39,8 @@ def train_single_model(
     X_test: pd.DataFrame,
     y_test: pd.Series,
     model_path: Path,
-    random_state: int = 42,
+    config: dict,
+    random_state: int = 42    
 ) -> dict:
     """
     Entrena un XGBRegressor con los hiperparametros validados en el notebook
@@ -60,9 +61,9 @@ def train_single_model(
     dict con MAE, error_relativo, media_real y el modelo entrenado
     """
     model = XGBRegressor(
-        n_estimators=400,
-        max_depth=5,
-        learning_rate=0.05,
+        n_estimators=config['ml']['n_estimators'],
+        max_depth=config['ml']['max_depth'],
+        learning_rate=config['ml']['learning_rate'],
         subsample=0.85,
         colsample_bytree=0.80,
         min_child_weight=5,
@@ -182,7 +183,8 @@ def run_training_pipeline() -> None:
     res_ing = train_single_model(
         X_ing_tr, y_ing_tr, X_ing_te, y_ing_te,
         model_path=model_ing_path,
-        random_state=random_state
+        random_state=random_state,
+        config=config
     )
     print(f"  CV MAE (5-fold):    +/- {res_ing['mae_cv']:.2f} EUR  (std: {res_ing['std_cv']:.2f})")
     print(f"  Test MAE:           +/- {res_ing['mae_test']:.2f} EUR")
@@ -196,7 +198,8 @@ def run_training_pipeline() -> None:
     res_gas = train_single_model(
         X_gas_tr, y_gas_tr, X_gas_te, y_gas_te,
         model_path=model_gas_path,
-        random_state=random_state
+        random_state=random_state,
+        config=config
     )
     print(f"  CV MAE (5-fold):    +/- {res_gas['mae_cv']:.2f} EUR  (std: {res_gas['std_cv']:.2f})")
     print(f"  Test MAE:           +/- {res_gas['mae_test']:.2f} EUR")

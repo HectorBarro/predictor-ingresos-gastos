@@ -36,3 +36,6 @@ ml:
   model_output_gastos: "src/models/model_gastos.joblib" # Ruta donde se guarda el modelo entrenado
   test_size: 0.2 # Proporción del dataset usado para validación
   random_state: 42 # Semilla para reproducibilidad
+  n_estimators: 400
+  max_depth: 5
+  learning_rate: 0.05

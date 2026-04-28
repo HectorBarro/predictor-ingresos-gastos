@@ -86,11 +86,6 @@ Análisis de Compra Extraordinaria:
 - Saldo libre proyectado (ingresos - gastos): {saldo_proyectado} €
 - Margen de error de la predicción
 
-LÓGICA DE DECISIÓN (Para tu análisis interno):
-1. Zona Verde: Si la cuota es MENOS del 15% del margen de ahorro -> Compra muy segura. Sé entusiasta.
-2. Zona Ámbar: Si la cuota está entre el 15% y el 40% del margen -> Compra viable pero requiere ajuste en otros gastos. Sé cauteloso.
-3. Zona Roja: Si la cuota supera el 40% del margen -> Compra arriesgada. Recomienda posponer o ahorrar más.
-
 Consulta del usuario: {pregunta_usuario}
 
 Instrucción: Redacta una respuesta amable explicando por qué la compra es o no 
