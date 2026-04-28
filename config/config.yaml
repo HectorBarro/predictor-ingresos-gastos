@@ -8,6 +8,7 @@ paths:
     cleaned: "ABT_cleaned.csv"
     featured_train: "ABT_featured_train.csv"
     featured_test: "ABT_featured_test.csv"
+    predict_test: "predicciones_test.csv"
     featured_futuro: "ABT_featured_futuro.csv" # Todos los clientes, ventana [Oct,Nov,Dic] → predice Enero
     clients_vip: "clientes_vip_para_merge.csv"
 
@@ -24,6 +25,8 @@ llm:
   model_name: "llama3:8b" # El modelo que descargaste en Ollama
   base_url: "http://localhost:11434" # Dirección por defecto de Ollama
   temperature: 0.0 # 0.0 para respuestas precisas y deterministas
+  groq_api_key: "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" # API Key de Groq
+  groq_model_name: "llama-3.3-70b-versatile" # Modelo de Groq
 
 # Configuración del Modelo de Machine Learning
 ml:

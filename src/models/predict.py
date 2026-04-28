@@ -133,12 +133,11 @@ def run_inference_pipeline() -> None:
     """
     config = load_config()
     processed_path = Path(config['paths']['processed_data'])
-    model_base = Path(config['ml']['model_output'])
 
-    model_ing_path = Path(str(model_base).replace('model.joblib', 'model_ingresos.joblib'))
-    model_gas_path = Path(str(model_base).replace('model.joblib', 'model_gastos.joblib'))
-    input_path     = processed_path / 'ABT_futuro.csv'
-    output_path    = processed_path / 'predicciones_enero.csv'
+    model_ing_path = Path(config['ml']['model_output_ingresos'])
+    model_gas_path = Path(config['ml']['model_output_gastos'])
+    input_path     = processed_path / config['paths']['files']['featured_test']
+    output_path    = processed_path / config['paths']['files']['predict_test']
 
     if not model_ing_path.exists() or not model_gas_path.exists():
         raise FileNotFoundError(

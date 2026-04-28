@@ -95,46 +95,57 @@ def get_xgboost_data(user_id):
     }
 
 def process_user_request(user_id, query):
-    """Función principal que dirige el tráfico."""
+    """Función principal corregida con retornos consistentes."""
+    
+    # 1. Inicializamos data siempre como un dict vacío
+    data = {}
     
     # Clasificar la intención
     raw_classification = classify_request(query)
     
-    # Intentamos convertir la respuesta del LLM a un diccionario de Python
+    # Tip para Groq: A veces envuelven el JSON en bloques de código ```json ... ```
+    # Intentamos limpiar por si acaso
+    raw_classification = raw_classification.replace("```json", "").replace("```", "").strip()
+    
     try:
         classification = json.loads(raw_classification)
     except Exception as e:
-        return f"Error técnico al procesar la intención: {e}"
+        # DEVOLVEMOS TUPLA (string, dict)
+        return f"Error técnico al procesar la intención: {e}", data
 
-    # Obtenemos la categoria de la consulta, si no se encuentra, asignamos "DESCONOCIDO"
     categoria = classification.get("categoria", "DESCONOCIDO")
     
-    # Si la categoría es desconocida, devolvemos la explicación del LLM o un mensaje genérico
     if categoria == "DESCONOCIDO":
-        return classification.get("explicacion", "Lo siento, no he podido entender tu consulta.")
+        # DEVOLVEMOS TUPLA (string, dict)
+        return classification.get("explicacion", "Lo siento, no he podido entender tu consulta."), data
 
-    # Si es una de las otras categorias necesitaremos los datos del modelo XGBoost y hacemos la consulta correspondiente
-    data = get_xgboost_data(user_id)
+    # Obtenemos los datos de XGBoost
+    try:
+        data = get_xgboost_data(user_id)
+    except Exception as e:
+        return f"Error al obtener datos financieros: {e}", {}
     
     if categoria == "PREDICCION":
-        return predict_balance(
+        respuesta = predict_balance(
             pregunta_usuario=query,
             ingresos_proyectado=data["ingresos_proyectado"],
             resultados_ingresos=data["resultados_ingresos"],
             gastos_proyectado=data["gastos_proyectado"],
             resultados_gastos=data["resultados_gastos"]
-        ), data
+        )
+        return respuesta, data  # Correcto: 2 valores
     
     if categoria == "SIMULACION":
-
         plazo_raw = classification.get("plazo")
-        # Si es None, o la palabra "null", o está vacío, ponemos 1 mes
-        if plazo_raw is None or plazo_raw == 'null' or plazo_raw == "":
+        if plazo_raw is None or str(plazo_raw).lower() == 'null' or plazo_raw == "":
             plazo_final = 1
         else:
-            plazo_final = int(plazo_raw)
+            try:
+                plazo_final = int(plazo_raw)
+            except:
+                plazo_final = 1
 
-        return viability_purchase(
+        respuesta = viability_purchase(
             pregunta_usuario=query,
             monto_compra=classification.get("monto"),
             plazo_meses=plazo_final,
@@ -144,8 +155,11 @@ def process_user_request(user_id, query):
             gastos_proyectado=data["gastos_proyectado"],
             resultados_gastos=data["resultados_gastos"],
             saldo_proyectado=data["ingresos_proyectado"] - data["gastos_proyectado"]
-        ), data
-    return classification.get("explicacion", "No he podido procesar tu consulta.")
+        )
+        return respuesta, data  # Correcto: 2 valores
+
+    # Caso por defecto: DEVOLVEMOS TUPLA
+    return classification.get("explicacion", "No he podido procesar tu consulta."), data
 
 if __name__ == "__main__":
     # Prueba del sistema completo
