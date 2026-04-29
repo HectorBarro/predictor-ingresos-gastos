@@ -5,20 +5,11 @@ import joblib
 from src.llm.chains import classify_request, predict_balance, viability_purchase
 from src.utils import load_config, extraer_categorias
 
-# ---------------------------------------------------------------------------
-# Carga perezosa (lazy loading) de modelos y dataset
-# Los recursos se cargan la primera vez que se necesitan, no al importar
-# el módulo. Así la API arranca instantáneamente y el error es explícito
-# si faltan los ficheros.
-# ---------------------------------------------------------------------------
+# Cache de modelos: se cargan en la primera petición, no al importar el módulo
 _recursos: dict = {}
 
 def _cargar_recursos() -> dict:
-    """
-    Carga y cachea modelos y dataset en el primer uso.
-    Lanza RuntimeError con mensaje claro si algún fichero no existe,
-    en lugar de silenciar el error y dejar todo a None.
-    """
+    """Carga modelos y dataset la primera vez. Falla con mensaje claro si no existen."""
     if _recursos:
         return _recursos
 
@@ -61,9 +52,10 @@ def get_xgboost_data(user_id):
 
     # Validar que el usuario existe en el dataset
     row = df_abt[df_abt["CLIENTE_ID"] == int(user_id)]
+    if row.empty:
+        raise ValueError(f"El cliente {user_id} no existe en el dataset de inferencia.")
 
-    # Predicciones usando feature_names_in_ del modelo (contrato exacto del training)
-    # Esto garantiza que las columnas y su orden coinciden con lo que vio el modelo
+    # Usamos feature_names_in_ para mantener el mismo orden de columnas que en training
     ingresos_pred = float(model_ingresos.predict(row[model_ingresos.feature_names_in_])[0])
     gastos_pred   = float(model_gastos.predict(row[model_gastos.feature_names_in_])[0])
 
@@ -91,9 +83,8 @@ def get_xgboost_data(user_id):
     }
 
 def process_user_request(user_id, query):
-    """Función principal corregida con retornos consistentes."""
-    
-    # 1. Inicializamos data siempre como un dict vacío
+    """Recibe un user_id y una consulta, clasifica la intención y devuelve (respuesta, data)."""
+
     data = {}
     
     # Clasificar la intención
@@ -106,13 +97,11 @@ def process_user_request(user_id, query):
     try:
         classification = json.loads(raw_classification)
     except Exception as e:
-        # DEVOLVEMOS TUPLA (string, dict)
         return f"Error técnico al procesar la intención: {e}", data
 
     categoria = classification.get("categoria", "DESCONOCIDO")
     
     if categoria == "DESCONOCIDO":
-        # DEVOLVEMOS TUPLA (string, dict)
         return classification.get("explicacion", "Lo siento, no he podido entender tu consulta."), data
 
     # Obtenemos los datos de XGBoost
@@ -138,7 +127,7 @@ def process_user_request(user_id, query):
         else:
             try:
                 plazo_final = int(plazo_raw)
-            except:
+            except (ValueError, TypeError):
                 plazo_final = 1
 
         respuesta = viability_purchase(
@@ -154,7 +143,6 @@ def process_user_request(user_id, query):
         )
         return respuesta, data  
 
-    # Caso por defecto: DEVOLVEMOS TUPLA
     return classification.get("explicacion", "No he podido procesar tu consulta."), data
 
 if __name__ == "__main__":

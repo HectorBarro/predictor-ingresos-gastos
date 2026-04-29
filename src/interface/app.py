@@ -10,7 +10,7 @@ from src.advisor_engine import get_xgboost_data
 # URL base de la API (ajustar si cambia el puerto o host)
 API_URL = "http://localhost:8000"
 
-# ── Ruta al dataset de inferencia (todos los clientes, ventana [Oct,Nov,Dic]) ──
+# Ruta al dataset de inferencia (todos los clientes, ventana [Oct,Nov,Dic])
 # Se lee desde config.yaml para que cualquier cambio de ruta se propague solo
 config = load_config()
 ROOT = Path(__file__).resolve().parent.parent.parent
@@ -27,7 +27,7 @@ def cargar_dataset() -> pd.DataFrame:
 
 df_abt = cargar_dataset()
 
-# --- ESTILOS CSS ---
+# Estilos CSS
 st.markdown("""
     <style>
     .main { background-color: #f8f9fa; }
@@ -197,7 +197,7 @@ with c2:
 
 st.divider()
 
-# SECCIÓN DE CHAT    
+# Chat
 if "messages" not in st.session_state:
     st.session_state.messages = []
 

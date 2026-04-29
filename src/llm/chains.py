@@ -13,7 +13,7 @@ def get_llm(groq=True):
     """
     Devuelve la instancia singleton correspondiente.
     """
-    global _llm_instances  # <--- SIEMPRE AL PRINCIPIO DE LA FUNCIÓN
+    global _llm_instances
     
     key = "groq" if groq else "ollama"
     
@@ -107,7 +107,7 @@ if __name__ == "__main__":
         print(f"RESULTADO: {classify_request(prueba)}")
 
     # Ejemplo de previsión de saldo
-    print("\n--- PREDICCIÓN DE SALDO ---")
+    print("\nPREDICCIÓN DE SALDO")
     print(predict_balance(
         pregunta_usuario="¿Tendré suficiente saldo para cubrir mis gastos el próximo mes?",
         ingresos_proyectado=3000,
@@ -117,7 +117,7 @@ if __name__ == "__main__":
     ))
 
     # Ejemplo de viabilidad de compra
-    print("\n--- VIABILIDAD DE COMPRA ---")
+    print("\nVIABILIDAD DE COMPRA")
     print(viability_purchase(
         pregunta_usuario="¿Será viable comprar una TV de 500 euros a 24 meses?",
         monto_compra=500,

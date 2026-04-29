@@ -124,10 +124,10 @@ def clean_clients(df_raw, valid_ids=None):
     """
     df = df_raw.copy()
 
-    # 1. Filtrar solo meses 9-12 (FECHA es directamente el numero de mes)
+    # Filtrar solo meses 9-12
     df = df[df['FECHA'].isin([9, 10, 11, 12])].copy()
 
-    # 2. Filtrar clientes con los 4 meses completos
+    # Filtrar clientes con los 4 meses completos
     conteo_meses = df.groupby('CLIENTE_ID')['FECHA'].nunique()
     ids_completos = conteo_meses[conteo_meses == 4].index
     df = df[df['CLIENTE_ID'].isin(ids_completos)].copy()
@@ -136,26 +136,26 @@ def clean_clients(df_raw, valid_ids=None):
     if valid_ids is not None:
         df = df[df['CLIENTE_ID'].isin(valid_ids)].copy()
 
-    # 3. Imputar IN_DIGITAL por moda del cliente (1 nulo en toda la muestra)
+    # Imputar IN_DIGITAL por moda del cliente
     df['IN_DIGITAL'] = df.groupby('CLIENTE_ID')['IN_DIGITAL'].transform(
         lambda x: x.fillna(x.mode()[0] if not x.mode().empty else 0)
     )
 
-    # 4. Imputar NUM_SEG_* nulos con 0 (NaN significa que no tiene ese seguro)
+    # Imputar NUM_SEG_* nulos con 0 (NaN = no tiene ese seguro)
     cols_seguros = [c for c in df.columns if c.startswith('NUM_SEG_')]
     df[cols_seguros] = df[cols_seguros].fillna(0).astype(int)
 
-    # 5. Crear flags CAT_SE* desde NIVEL3
+    # Crear flags CAT_SE* desde NIVEL3
     # NIVEL3 contiene valores como 'SE002', 'SE004', 'SE005', 'SE007'
     df['CAT_SE002'] = (df['NIVEL3'] == 'SE002').astype(int)
     df['CAT_SE004'] = (df['NIVEL3'] == 'SE004').astype(int)
     df['CAT_SE005'] = (df['NIVEL3'] == 'SE005').astype(int)
     df['CAT_SE007'] = (df['NIVEL3'] == 'SE007').astype(int)
 
-    # 6. TOTAL_SEGUROS: numero total de seguros de cualquier tipo
+    # TOTAL_SEGUROS: suma de todos los seguros
     df['TOTAL_SEGUROS'] = df[cols_seguros].sum(axis=1)
 
-    # 7. Seleccionar columnas relevantes para el ABT
+    # Seleccionar columnas relevantes para el ABT
     cols_seleccionadas = [
         'CLIENTE_ID', 'FECHA',
         'AMBITO_CLIENTE', 'MESES_ANTIGUEDAD_CLIENTE',
@@ -168,33 +168,30 @@ def clean_clients(df_raw, valid_ids=None):
     ]
     df = df[cols_seleccionadas].copy()
 
-    # 8. Renombrar FECHA -> MES para consistencia con el resto del pipeline
+    # Renombrar FECHA -> MES
     df = df.rename(columns={'FECHA': 'MES'})
 
     return df
 
-
-# ---------------------------------------------------------------------------
-# Pipeline de limpieza de movimientos
-# ---------------------------------------------------------------------------
+# Limpieza de movimientos
 def clean_movements(df_raw, valid_ids=None, q_low=0.001, q_high=0.999):
     """
     Limpieza completa del archivo MOVIMIENTOS_CUENTA_TARJETA_USC.txt.
     """
     df = df_raw.copy()
 
-    # 1. Filtrar clientes con historial completo de 4 meses
+    # Filtrar por clientes válidos
     if valid_ids is not None:
         df = df[df['CLIENTE_ID'].isin(valid_ids)]
 
-    # 2. Eliminar filas 100% duplicadas
+    # Eliminar filas duplicadas
     df = df.drop_duplicates()
 
-    # 3. Drop de fechaValor (redundante con fechaContable)
+    # Drop de fechaValor (redundante con fechaContable)
     if 'fechaValor' in df.columns:
         df = df.drop(columns=['fechaValor'])
 
-    # 4. Normalizar texto en columnas categoricas
+    # Normalizar texto en columnas categóricas
     cols_texto = [
         'infoCateg_descripcionCategoria', 'infoCateg_marcaComercial',
         'infoCateg_sector', 'infoCateg_provincia', 'codigoPais',
@@ -204,38 +201,38 @@ def clean_movements(df_raw, valid_ids=None, q_low=0.001, q_high=0.999):
         if col in df.columns:
             df[col] = df[col].astype(str).str.lower().str.strip()
 
-    # 5. Convertir importe_cantidad a numerico; drop de filas con NaN
+    # Convertir importe_cantidad a numérico
     df['importe_cantidad'] = pd.to_numeric(df['importe_cantidad'], errors='coerce')
     df = df.dropna(subset=['importe_cantidad'])
 
-    # 6. Eliminar transacciones con importe == 0
+    # Eliminar transacciones con importe == 0
     df = df[df['importe_cantidad'] != 0]
 
-    # 7. Reemplazar "?" por NaN
+    # Reemplazar "?" por NaN
     df = df.replace('?', pd.NA)
     for col in cols_texto:
         if col in df.columns:
             df[col] = df[col].astype(str).str.lower().str.strip()
             df.loc[df[col] == 'nan', col] = pd.NA
 
-    # 8. Imputar CERCA_AEROPUERTO por moda de provincia; fallback 0
+    # Imputar CERCA_AEROPUERTO por moda de provincia
     if 'CERCA_AEROPUERTO' in df.columns and 'infoCateg_provincia' in df.columns:
         df['CERCA_AEROPUERTO'] = df.groupby('infoCateg_provincia')['CERCA_AEROPUERTO'].transform(
             lambda x: x.fillna(x.mode()[0] if not x.mode().empty else 0)
         ).fillna(0)
 
-    # 9. Drop codigoPais (84% nulos)
+    # Drop codigoPais (84% nulos)
     if 'codigoPais' in df.columns:
         df = df.drop(columns=['codigoPais'])
 
-    # 10. Rescatar infoCateg_descripcionCategoria nula con infoCateg_sector
+    # Rescatar descripción nula con sector
     if 'infoCateg_sector' in df.columns:
         df['infoCateg_descripcionCategoria'] = df['infoCateg_descripcionCategoria'].fillna(
             df['infoCateg_sector']
         )
     df['infoCateg_descripcionCategoria'] = df['infoCateg_descripcionCategoria'].fillna('no_categorizado')
 
-    # 11. Imputar resto de categoricas con 'no_disponible'
+    # Imputar resto de categóricas con 'no_disponible'
     cols_cat_impute = [
         'infoCateg_sector', 'infoCateg_marcaComercial',
         'infoCateg_provincia', 'infoCateg_tipoPago'
@@ -244,37 +241,37 @@ def clean_movements(df_raw, valid_ids=None, q_low=0.001, q_high=0.999):
         if col in df.columns:
             df[col] = df[col].fillna('no_disponible')
 
-    # 12. Capping de outliers
+    # Capping de outliers
     limite_bajo = df['importe_cantidad'].quantile(q_low)
     limite_alto = df['importe_cantidad'].quantile(q_high)
     df['importe_cantidad_clean'] = df['importe_cantidad'].clip(
         lower=limite_bajo, upper=limite_alto
     )
 
-    # 13. Eliminar transacciones no EUR
+    # Eliminar transacciones no EUR
     if 'importe_divisa' in df.columns:
         df = df[df['importe_divisa'].str.upper() == 'EUR']
 
-    # 14. Drop de importe_divisa (constante tras el filtro)
+    # Drop de importe_divisa (constante tras el filtro)
     if 'importe_divisa' in df.columns:
         df = df.drop(columns=['importe_divisa'])
 
-    # 15. Drop de infoCateg_sector
+    # Drop de infoCateg_sector
     if 'infoCateg_sector' in df.columns:
         df = df.drop(columns=['infoCateg_sector'])
 
-    # 16. Mapear fechaContable (dia relativo 1-115) al mes (9-12)
+    # Mapear fechaContable (día relativo 1-115) al mes (9-12)
     df['MES'] = df['fechaContable'].apply(asignar_mes)
 
-    # 17. Drop de fechaContable
+    # Drop de fechaContable
     df = df.drop(columns=['fechaContable'])
 
-    # 18. Codificar ORIGEN_MOVIMIENTO: credito -> 1, cuenta -> 0
+    # Codificar ORIGEN_MOVIMIENTO: credito -> 1, cuenta -> 0
     df['ORIGEN_MOVIMIENTO'] = df['ORIGEN_MOVIMIENTO'].apply(
         lambda x: 1 if str(x).lower() == 'credito' else 0
     )
 
-    # 19. Asignar macrocategoria de negocio
+    # Asignar macrocategoría de negocio
     df['CAT_AGRUPADA'] = df['infoCateg_descripcionCategoria'].apply(agrupar_final)
 
     # Ordenar columnas finales
@@ -289,10 +286,7 @@ def clean_movements(df_raw, valid_ids=None, q_low=0.001, q_high=0.999):
 
     return df
 
-
-# ---------------------------------------------------------------------------
 # Creación del ABT
-# ---------------------------------------------------------------------------
 def create_abt(df_clients, df_movements):
     """
     Une movimientos limpios con el perfil de cliente (nivel CLIENTE_ID x MES).
@@ -305,10 +299,7 @@ def create_abt(df_clients, df_movements):
     )
     return df_abt
 
-
-# ---------------------------------------------------------------------------
 # Pipeline principal
-# ---------------------------------------------------------------------------
 def run_cleaning_pipeline():
     """
     Pipeline de limpieza completa, auto-contenida desde los ficheros raw:
@@ -318,9 +309,8 @@ def run_cleaning_pipeline():
       2. Carga MOVIMIENTOS_CUENTA_TARJETA_USC.txt
          -> Filtra por clientes validos detectados en paso 1
          -> Limpia movimientos
-      3. Guarda clientes_validos_ids.csv (para referencia/auditoria)
-      4. Crea el ABT = merge(movimientos_limpios, perfil_cliente)
-      5. Guarda ABT_cleaned.csv
+      3. Crea el ABT = merge(movimientos_limpios, perfil_cliente)
+      4. Guarda ABT_cleaned.csv
     """
     config = load_config()
     raw_path = Path(config['paths']['raw_data'])
@@ -331,7 +321,7 @@ def run_cleaning_pipeline():
     q_low = config.get('cleaning', {}).get('outlier_quantile_low', 0.001)
     q_high = config.get('cleaning', {}).get('outlier_quantile_high', 0.999)
 
-    # --- 1. Cargar y limpiar clientes ---
+    # Cargar y limpiar clientes
     print("[>] Cargando y limpiando datos de clientes...")
     clients_file = raw_path / config['paths']['files']['clients']
     df_clients_raw = pd.read_csv(clients_file, sep=sep, low_memory=False)
@@ -346,7 +336,7 @@ def run_cleaning_pipeline():
     df_clients.to_csv(vip_path, index=False)
     print(f"    Perfil de clientes guardado en: {vip_path}")
 
-    # --- 2. Cargar y limpiar movimientos ---
+    # Cargar y limpiar movimientos
     print("[>] Cargando movimientos brutos...")
     movements_file = raw_path / config['paths']['files']['movements']
     df_movs_raw = pd.read_csv(movements_file, sep=sep, low_memory=False)
@@ -356,7 +346,7 @@ def run_cleaning_pipeline():
     df_movs_clean = clean_movements(df_movs_raw, valid_ids=valid_ids, q_low=q_low, q_high=q_high)
     print(f"    {len(df_movs_clean):,} transacciones limpias.")
 
-    # --- 3. Crear ABT ---
+    # Crear ABT
     print("[>] Creando ABT (merge transacciones + perfil cliente)...")
     df_abt = create_abt(df_clients, df_movs_clean)
     print(f"    ABT generado: {df_abt.shape[0]:,} filas x {df_abt.shape[1]} columnas.")
