@@ -2,5 +2,6 @@
 __pycache__/
 /.venv
 /ollama_storage
-/test
 /images
+*.joblib
+metricas_entrenamiento.json
