@@ -1,34 +1,47 @@
 import os
 from langchain_ollama import ChatOllama
+from langchain_groq import ChatGroq
 from src.utils import load_config
 from src.llm.prompts import SYSTEM_PROMPT, CLASSIFICATION_TEMPLATE, PREDICCION_SALDO_TEMPLATE, VIABILIDAD_COMPRA_TEMPLATE
 
-_llm_instance = None
+_llm_instances = {
+    "ollama": None,
+    "groq": None
+}
 
-def get_llm():
+def get_llm(groq=True):
     """
-    Devuelve la instancia singleton de ChatOllama por proceso.
-
-    Patrón Singleton por proceso: garantiza que dentro de un mismo proceso
-    de uvicorn solo se crea una conexión al LLM. La instancia se inicializa
-    en la primera llamada y se reutiliza en las siguientes.
-
-    Nota: si uvicorn arranca con múltiples workers (--workers N), cada
-    proceso hijo tendrá su propia instancia independiente. Esto es
-    el comportamiento correcto y esperado.
+    Devuelve la instancia singleton correspondiente.
     """
-    global _llm_instance
-    if _llm_instance is None:
+    global _llm_instances
+    
+    key = "groq" if groq else "ollama"
+    
+    if _llm_instances[key] is None:
         config = load_config()
-        # Prioridad 1: Variable de entorno de Docker (ollama_service)
-        # Prioridad 2: Valor del config.yaml (localhost)
-        base_url = os.environ.get('LLM_BASE_URL', config['llm']['base_url'])
-        _llm_instance = ChatOllama(
-            model=config['llm']['model_name'],
-            base_url=base_url,
-            temperature=config['llm']['temperature']
-        )
-    return _llm_instance
+        
+        if groq:
+            # Configuración para GROQ
+            api_key = config['llm'].get('groq_api_key')
+            if not api_key:
+                raise ValueError("No se encontró GROQ_API_KEY en el config.yaml")
+            
+            model_name = config['llm'].get('groq_model_name', 'llama-3.3-70b-versatile')
+            _llm_instances["groq"] = ChatGroq(
+                groq_api_key=api_key,
+                model_name=model_name,
+                temperature=config['llm'].get('temperature', 0.1)
+            )
+        else:
+            # Configuración para OLLAMA
+            base_url = os.environ.get('LLM_BASE_URL', config['llm']['base_url'])
+            _llm_instances["ollama"] = ChatOllama(
+                model=config['llm']['model_name'],
+                base_url=base_url,
+                temperature=config['llm']['temperature']
+            )
+            
+    return _llm_instances[key]
 
 def classify_request(pregunta_usuario):
     """Primer paso: Clasificar la intención del usuario."""
@@ -94,7 +107,7 @@ if __name__ == "__main__":
         print(f"RESULTADO: {classify_request(prueba)}")
 
     # Ejemplo de previsión de saldo
-    print("\n--- PREDICCIÓN DE SALDO ---")
+    print("\nPREDICCIÓN DE SALDO")
     print(predict_balance(
         pregunta_usuario="¿Tendré suficiente saldo para cubrir mis gastos el próximo mes?",
         ingresos_proyectado=3000,
@@ -104,7 +117,7 @@ if __name__ == "__main__":
     ))
 
     # Ejemplo de viabilidad de compra
-    print("\n--- VIABILIDAD DE COMPRA ---")
+    print("\nVIABILIDAD DE COMPRA")
     print(viability_purchase(
         pregunta_usuario="¿Será viable comprar una TV de 500 euros a 24 meses?",
         monto_compra=500,

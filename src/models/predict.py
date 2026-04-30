@@ -6,15 +6,13 @@ import joblib
 import pandas as pd
 
 from src.utils import load_config
-from src.models.train import COLS_EXCLUIR
 
 
 def run_inference(model_ing_path: Path, model_gas_path: Path,
                   input_path: Path, output_path: Path) -> pd.DataFrame:
     """
-    Aplica los dos modelos entrenados (ingresos y gastos) al conjunto
-    de datos del mes 12 (ABT_futuro.csv) para generar las predicciones
-    del mes siguiente (enero) que se pasarán al LLM como contexto.
+    Aplica los dos modelos entrenados (ingresos y gastos) sobre el dataset
+    de inferencia para generar las predicciones del próximo mes.
 
     Parameters
     ----------
@@ -23,7 +21,7 @@ def run_inference(model_ing_path: Path, model_gas_path: Path,
     model_gas_path : Path
         Ruta al modelo de gastos serializado (.joblib).
     input_path : Path
-        CSV con el tablón del mes 12 (ABT_futuro.csv).
+        CSV con el dataset de inferencia (ABT_featured_futuro.csv o _test.csv).
     output_path : Path
         Ruta donde se guardará el CSV con las predicciones finales.
 
@@ -42,7 +40,7 @@ def run_inference(model_ing_path: Path, model_gas_path: Path,
     # pero por si acaso se cargaron juntas)
     cols_sin_target = [c for c in df.columns if c not in
                        {'TARGET_INGRESOS_PROX_MES', 'TARGET_GASTOS_PROX_MES'}]
-    df_clean = df[cols_sin_target]
+    df_clean = df[cols_sin_target].copy()
 
     # Seleccionar features para cada modelo exactamente como se entrenaron
     features_ing = model_ing.feature_names_in_
@@ -57,8 +55,7 @@ def run_inference(model_ing_path: Path, model_gas_path: Path,
     pred_ing = model_ing.predict(df_clean[features_ing])
     pred_gas = model_gas.predict(df_clean[features_gas])
 
-    # Construcción del resultado: solo columnas identificadoras + predicciones
-    # Las variables de contexto ahora vienen del mes M3 (el más reciente de la ventana)
+    # Resultado: predicciones + variables de contexto del mes más reciente (M3)
     col_ing_actual = 'M3_TOTAL_INGRESOS_MES'
     col_gas_actual = 'M3_TOTAL_GASTOS_MES'
 
@@ -68,29 +65,29 @@ def run_inference(model_ing_path: Path, model_gas_path: Path,
         'PRED_INGRESOS_EUR':     pred_ing.clip(min=0),         # Sin negativos
         'PRED_GASTOS_EUR':       pred_gas.clip(min=0),
         'PRED_BALANCE_EUR':      pred_ing - pred_gas,
-        # Variables de contexto útiles para el LLM (mes M3 = el más reciente de la ventana)
+        # Contexto del mes más reciente de la ventana (M3)
         'INGRESOS_MES_ACTUAL':   df.get(col_ing_actual, pd.Series([None]*len(df))).values,
         'GASTOS_MES_ACTUAL':     df.get(col_gas_actual, pd.Series([None]*len(df))).values,
         'BALANCE_MES_ACTUAL':    (df.get(col_ing_actual, pd.Series([0]*len(df))) -
                                    df.get(col_gas_actual, pd.Series([0]*len(df)))).values,
-        # Tendencias calculadas durante la ventana (muy útiles para el LLM)
+        # Tendencias calculadas en la ventana deslizante
         'TENDENCIA_ING':         df.get('TENDENCIA_ING', pd.Series([None]*len(df))).values,
         'TENDENCIA_GAS':         df.get('TENDENCIA_GAS', pd.Series([None]*len(df))).values,
         'MEDIA_ING_3M':          df.get('MEDIA_ING_3M',  pd.Series([None]*len(df))).values,
         'MEDIA_GAS_3M':          df.get('MEDIA_GAS_3M',  pd.Series([None]*len(df))).values,
     })
 
-    # --- Añadir contexto de Riqueza/Saldos para proyecciones de compras ---
+    # Patrimonio del cliente (útil para simulaciones de compra)
     cols_patrimonio = [
         'VISTA_DMK_CT', 'PASIVO_DMK_CT', 'PLAZO_DMK_CT',
         'FONDOS_DMK_CT', 'PLANES_DMK_CT', 'VALORES_DMK_CT'
     ]
+
     for col in cols_patrimonio:
         if col in df.columns:
             resultado[col] = df[col]
 
-    # --- Añadir desglose de categorías M3 (mes más reciente) para justificación del LLM ---
-    # Usamos las columnas M3_CAT_* ya que representan el comportamiento más reciente
+    # Desglose por categorías del mes más reciente (M3_CAT_*)
     cols_cat = [c for c in df.columns if c.startswith('M3_CAT_') and (c.endswith('_IN') or c.endswith('_OUT'))]
     for col in cols_cat:
         resultado[col] = df[col]
@@ -116,7 +113,7 @@ def run_inference(model_ing_path: Path, model_gas_path: Path,
     print(f"[OK] Predicciones guardadas en: {output_path}")
 
     # Resumen estadístico
-    print("\n--- Resumen de predicciones ---")
+    print("\nResumen de predicciones:")
     print(f"  Clientes con deficit previsto:    {resultado['ALERTA_DEFICIT'].sum():,} "
           f"({resultado['ALERTA_DEFICIT'].mean()*100:.1f}%)")
     print(f"  Mediana ingresos predichos:       {resultado['PRED_INGRESOS_EUR'].median():.0f} EUR")
@@ -129,16 +126,15 @@ def run_inference(model_ing_path: Path, model_gas_path: Path,
 def run_inference_pipeline() -> None:
     """
     Pipeline de inferencia orquestada desde config.yaml.
-    Carga los modelos entrenados y genera predicciones sobre ABT_futuro.csv.
+    Carga los modelos entrenados y genera predicciones sobre el dataset de test.
     """
     config = load_config()
     processed_path = Path(config['paths']['processed_data'])
-    model_base = Path(config['ml']['model_output'])
 
-    model_ing_path = Path(str(model_base).replace('model.joblib', 'model_ingresos.joblib'))
-    model_gas_path = Path(str(model_base).replace('model.joblib', 'model_gastos.joblib'))
-    input_path     = processed_path / 'ABT_futuro.csv'
-    output_path    = processed_path / 'predicciones_enero.csv'
+    model_ing_path = Path(config['ml']['model_output_ingresos'])
+    model_gas_path = Path(config['ml']['model_output_gastos'])
+    input_path     = processed_path / config['paths']['files']['featured_test']
+    output_path    = processed_path / config['paths']['files']['predict_test']
 
     if not model_ing_path.exists() or not model_gas_path.exists():
         raise FileNotFoundError(

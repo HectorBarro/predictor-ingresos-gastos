@@ -1,21 +1,21 @@
 {
-  "timestamp": "2026-04-22T21:20:53",
+  "timestamp": "2026-04-28T18:57:14",
   "n_train": 2380,
   "n_test": 596,
   "modelos": {
     "ingresos": {
-      "mae_cv": 1619.7,
-      "std_cv": 130.55,
-      "mae_test": 1705.9,
-      "error_relativo_pct": 51.01,
+      "mae_cv": 1624.81,
+      "std_cv": 111.56,
+      "mae_test": 1689.13,
+      "error_relativo_pct": 50.51,
       "media_real": 3344.35,
       "n_features": 105
     },
     "gastos": {
-      "mae_cv": 1421.92,
-      "std_cv": 80.83,
-      "mae_test": 1344.32,
-      "error_relativo_pct": 48.69,
+      "mae_cv": 1429.5,
+      "std_cv": 87.76,
+      "mae_test": 1345.35,
+      "error_relativo_pct": 48.73,
       "media_real": 2761.03,
       "n_features": 105
     }

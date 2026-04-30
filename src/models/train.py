@@ -13,9 +13,7 @@ from xgboost import XGBRegressor
 from src.utils import load_config
 
 
-# ---------------------------------------------------------------------------
-# Columnas que NUNCA deben entrar como features (identificadores y targets)
-# ---------------------------------------------------------------------------
+# Columnas que nunca deben entrar como features (identificadores y targets)
 COLS_EXCLUIR = {
     'CLIENTE_ID', 'MES',
     'TARGET_INGRESOS_PROX_MES',
@@ -39,7 +37,8 @@ def train_single_model(
     X_test: pd.DataFrame,
     y_test: pd.Series,
     model_path: Path,
-    random_state: int = 42,
+    config: dict,
+    random_state: int = 42    
 ) -> dict:
     """
     Entrena un XGBRegressor con los hiperparametros validados en el notebook
@@ -53,6 +52,7 @@ def train_single_model(
     X_train, y_train : datos de entrenamiento
     X_test, y_test   : datos de evaluacion final (nunca vistos durante el fit)
     model_path       : ruta donde se guarda el modelo entrenado (.joblib)
+    config           : diccionario de configuracion (hiperparametros ML)
     random_state     : semilla de reproducibilidad
 
     Returns
@@ -60,17 +60,17 @@ def train_single_model(
     dict con MAE, error_relativo, media_real y el modelo entrenado
     """
     model = XGBRegressor(
-        n_estimators=400,
-        max_depth=5,
-        learning_rate=0.05,
+        n_estimators=config['ml']['n_estimators'],
+        max_depth=config['ml']['max_depth'],
+        learning_rate=config['ml']['learning_rate'],
         subsample=0.85,
         colsample_bytree=0.80,
         min_child_weight=5,
-        reg_alpha=0.1,       # L1 regularization: reduce features irrelevantes
-        reg_lambda=1.5,      # L2 regularization: penaliza pesos grandes
+        reg_alpha=0.1,       # L1: penaliza features poco útiles
+        reg_lambda=1.5,      # L2: evita sobreajuste
         random_state=random_state,
         n_jobs=-1,
-        tree_method='hist',  # Mas rapido en datasets medianos
+        tree_method='hist',
     )
 
     # Cross-validation en train (5 folds) para estimacion robusta
@@ -131,22 +131,20 @@ def show_feature_importance(model: XGBRegressor, feature_names: list[str], top_n
 
 def run_training_pipeline() -> None:
     """
-    Pipeline completa de entrenamiento:
-      1. Carga ABT_featured.csv generado por features.py
+    Pipeline de entrenamiento:
+      1. Carga ABT_featured_train.csv y ABT_featured_test.csv (ya separados por features.py)
       2. Selecciona features y targets
-      3. Divide en train (80%) y test (20%)
-      4. Entrena modelo de ingresos con XGBoost + CV
-      5. Entrena modelo de gastos  con XGBoost + CV
-      6. Evalua ambos modelos y muestra resultados
-      7. Muestra importancia de variables de cada modelo
-      8. Guarda ambos modelos en src/models/
-      9. Guarda predicciones del conjunto de test en data/processed/
+      3. Entrena modelo de ingresos con XGBoost + CV 5-fold
+      4. Entrena modelo de gastos con XGBoost + CV 5-fold
+      5. Evalúa ambos sobre test y muestra importancia de variables
+      6. Guarda los .joblib en src/models/
+      7. Exporta métricas a metricas_entrenamiento.json
     """
     config = load_config()
     processed_path = Path(config['paths']['processed_data'])
     random_state = config.get('ml', {}).get('random_state', 42)
 
-    # --- 1. Cargar los tablones de entrenamiento y test ---
+    # Cargar los tablones de entrenamiento y test
     train_file = processed_path / config['paths']['files']['featured_train']
     test_file  = processed_path / config['paths']['files']['featured_test']
     print(f"[>] Cargando ABT_featured_train desde: {train_file}")
@@ -159,7 +157,7 @@ def run_training_pipeline() -> None:
     target_ing = config.get('ml', {}).get('target_ingresos', 'TARGET_INGRESOS_PROX_MES')
     target_gas = config.get('ml', {}).get('target_gastos',   'TARGET_GASTOS_PROX_MES')
 
-    # --- 2. Preparar features para cada modelo ---
+    # Preparar features para cada modelo
     features_ing = get_feature_columns(df_train, target_ing)
     features_gas = get_feature_columns(df_train, target_gas)
 
@@ -176,13 +174,14 @@ def run_training_pipeline() -> None:
     print(f"    Features modelo ingresos: {len(features_ing)} columnas.")
     print(f"    Features modelo gastos:   {len(features_gas)} columnas.")
 
-    # --- 4. Modelo de INGRESOS ---
+    # Modelo de INGRESOS
     print("\n[INGRESOS] Entrenando modelo de ingresos...")
     model_ing_path = Path(config['ml']['model_output_ingresos'])
     res_ing = train_single_model(
         X_ing_tr, y_ing_tr, X_ing_te, y_ing_te,
         model_path=model_ing_path,
-        random_state=random_state
+        random_state=random_state,
+        config=config
     )
     print(f"  CV MAE (5-fold):    +/- {res_ing['mae_cv']:.2f} EUR  (std: {res_ing['std_cv']:.2f})")
     print(f"  Test MAE:           +/- {res_ing['mae_test']:.2f} EUR")
@@ -190,13 +189,14 @@ def run_training_pipeline() -> None:
     print(f"  Error relativo:         {res_ing['error_relativo']:.1f} %")
     show_feature_importance(res_ing['modelo'], features_ing)
 
-    # --- 5. Modelo de GASTOS ---
+    # Modelo de GASTOS
     print("\n[GASTOS] Entrenando modelo de gastos...")
     model_gas_path = Path(config['ml']['model_output_gastos'])
     res_gas = train_single_model(
         X_gas_tr, y_gas_tr, X_gas_te, y_gas_te,
         model_path=model_gas_path,
-        random_state=random_state
+        random_state=random_state,
+        config=config
     )
     print(f"  CV MAE (5-fold):    +/- {res_gas['mae_cv']:.2f} EUR  (std: {res_gas['std_cv']:.2f})")
     print(f"  Test MAE:           +/- {res_gas['mae_test']:.2f} EUR")
@@ -204,11 +204,11 @@ def run_training_pipeline() -> None:
     print(f"  Error relativo:         {res_gas['error_relativo']:.1f} %")
     show_feature_importance(res_gas['modelo'], features_gas)
 
-    # --- 6. Guardar modelos ---
+    # Guardar modelos
     print(f"\n[OK] Modelo ingresos guardado en:    {model_ing_path}")
     print(f"[OK] Modelo gastos  guardado en:    {model_gas_path}")
 
-    # --- 7. Guardar métricas en JSON ---
+    # Guardar métricas en JSON
     metricas = {
         "timestamp": datetime.now().isoformat(timespec='seconds'),
         "n_train": len(df_train),

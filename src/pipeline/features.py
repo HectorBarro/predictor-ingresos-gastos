@@ -5,11 +5,8 @@ from sklearn.model_selection import train_test_split
 from src.utils import load_config
 
 
-# ---------------------------------------------------------------------------
-# Columnas de perfil de cliente: provienen de datos bancarios DMK y no
-# varían mes a mes de forma comportamental. Se toman del mes más reciente
-# (M3) en lugar de replicarse × 3.
-# ---------------------------------------------------------------------------
+# Columnas de perfil de cliente (datos bancarios DMK): no varían mes a mes,
+# así que se toman solo del mes más reciente (M3) sin replicar.
 COLS_PERFIL_CLIENTE = [
     'AMBITO_CLIENTE', 'MESES_ANTIGUEDAD_CLIENTE',
     'VISTA_DMK_CT', 'PLAZO_DMK_CT', 'FONDOS_DMK_CT', 'PLANES_DMK_CT',
@@ -20,10 +17,7 @@ COLS_PERFIL_CLIENTE = [
     'CAT_SE002', 'CAT_SE004', 'CAT_SE005', 'CAT_SE007', 'TOTAL_SEGUROS',
 ]
 
-
-# ---------------------------------------------------------------------------
-# Paso 1: Agregación mensual por cliente
-# ---------------------------------------------------------------------------
+# Agregación mensual por cliente
 def aggregate_monthly(df):
     """
     Transforma el DataFrame de transacciones individuales (nivel fila)
@@ -54,11 +48,11 @@ def aggregate_monthly(df):
     """
     df = df.copy()
 
-    # Separar flujos: ingresos (>0) y gastos (<0 → los ponemos en positivo)
+    # Separar ingresos (positivos) y gastos (negativos, pasados a positivo)
     df['ingreso_num'] = df['importe_cantidad_clean'].apply(lambda x: x if x > 0 else 0)
     df['gasto_num']   = df['importe_cantidad_clean'].apply(lambda x: abs(x) if x < 0 else 0)
 
-    # --- Pivot de ingresos por categoría ---
+    # Pivot de ingresos por categoría
     df_in = df.pivot_table(
         index=['CLIENTE_ID', 'MES'],
         columns='CAT_AGRUPADA',
@@ -69,7 +63,7 @@ def aggregate_monthly(df):
     df_in.columns = [str(c) + '_IN' for c in df_in.columns]
     df_in = df_in.reset_index()
 
-    # --- Pivot de gastos por categoría ---
+    # Pivot de gastos por categoría
     df_out = df.pivot_table(
         index=['CLIENTE_ID', 'MES'],
         columns='CAT_AGRUPADA',
@@ -80,23 +74,21 @@ def aggregate_monthly(df):
     df_out.columns = [str(c) + '_OUT' for c in df_out.columns]
     df_out = df_out.reset_index()
 
-    # --- Totales mensuales ---
+    # Totales mensuales
     totales = df.groupby(['CLIENTE_ID', 'MES']).agg(
         TOTAL_INGRESOS_MES=('ingreso_num', 'sum'),
         TOTAL_GASTOS_MES=('gasto_num', 'sum'),
         TOTAL_MOVIMIENTOS=('importe_cantidad_clean', 'count')
     ).reset_index()
 
-    # --- Unión de los tres bloques ---
+    # Unión de los tres bloques
     df_monthly = pd.merge(df_in, df_out, on=['CLIENTE_ID', 'MES'])
     df_monthly = pd.merge(df_monthly, totales, on=['CLIENTE_ID', 'MES'])
 
     return df_monthly
 
 
-# ---------------------------------------------------------------------------
-# Paso 2: Variables de tiempo y comportamiento mensual
-# ---------------------------------------------------------------------------
+# Variables de tiempo y comportamiento mensual
 def create_time_features(df):
     """
     Añade variables temporales y de comportamiento financiero mensual.
@@ -142,9 +134,7 @@ def create_time_features(df):
     return df
 
 
-# ---------------------------------------------------------------------------
-# Paso 3: Ventana deslizante 3 meses → predice mes 4
-# ---------------------------------------------------------------------------
+# Ventana deslizante de 3 meses
 def create_rolling_window_dataset(df_monthly):
     """
     Transforma el tablón mensual (4 meses por cliente) en un dataset de
@@ -163,7 +153,7 @@ def create_rolling_window_dataset(df_monthly):
     Las columnas de perfil de cliente (DMK, flags bancarios, etc.) se toman
     una sola vez del mes más reciente (M3) ya que no son comportamentales.
 
-    Además se calculan 8 features derivadas de tendencia y dispersión:
+    Además se calculan 9 features derivadas de tendencia y dispersión:
       TENDENCIA_ING, TENDENCIA_GAS, TENDENCIA_BAL
       MEDIA_ING_3M,  MEDIA_GAS_3M
       MAX_ING_3M,    MAX_GAS_3M
@@ -215,17 +205,17 @@ def create_rolling_window_dataset(df_monthly):
             """Construye una fila de ventana con prefijos M1_, M2_, M3_."""
             fila = {'CLIENTE_ID': cliente_id}
 
-            # --- Comportamiento de los 3 meses ---
+            # Comportamiento de los 3 meses
             for col in cols_comportamiento:
                 fila[f'M1_{col}'] = ma[col] if col in ma.index else 0
                 fila[f'M2_{col}'] = mb[col] if col in mb.index else 0
                 fila[f'M3_{col}'] = mc[col] if col in mc.index else 0
 
-            # --- Perfil de cliente (del mes más reciente = MC) ---
+            # Perfil de cliente (del mes más reciente)
             for col in cols_perfil:
                 fila[col] = mc[col] if col in mc.index else 0
 
-            # --- Features derivadas de tendencia y dispersión ---
+            # Features derivadas de tendencia y dispersión
             ing = [ma['TOTAL_INGRESOS_MES'], mb['TOTAL_INGRESOS_MES'], mc['TOTAL_INGRESOS_MES']]
             gas = [ma['TOTAL_GASTOS_MES'],   mb['TOTAL_GASTOS_MES'],   mc['TOTAL_GASTOS_MES']]
             bal_a = ma['TOTAL_INGRESOS_MES'] - ma['TOTAL_GASTOS_MES']
@@ -241,7 +231,7 @@ def create_rolling_window_dataset(df_monthly):
             fila['STD_ING_3M']    = np.std(ing)              # Volatilidad de ingresos
             fila['STD_GAS_3M']    = np.std(gas)              # Volatilidad de gastos
 
-            # --- Target (solo en entrenamiento) ---
+            # Target (solo en entrenamiento)
             if target_row is not None:
                 fila['TARGET_INGRESOS_PROX_MES'] = target_row['TOTAL_INGRESOS_MES']
                 fila['TARGET_GASTOS_PROX_MES']   = target_row['TOTAL_GASTOS_MES']
@@ -259,29 +249,23 @@ def create_rolling_window_dataset(df_monthly):
 
     return df_entrenamiento, df_futuro
 
-
-# ---------------------------------------------------------------------------
 # Pipeline principal de features
-# ---------------------------------------------------------------------------
 def run_features_pipeline():
     """
-    Pipeline completa de ingeniería de características:
-      1. Carga el ABT limpio generado por cleaning.py
-      2. Merge con perfil de cliente (variables bancarias DMK)
-      3. Agrega por CLIENTE_ID × MES (aggregate_monthly)
-      4. Añade features temporales y ratios (create_time_features)
-      5. Ventana deslizante 3→4: construye 1 fila por cliente con M1_/M2_/M3_
-      6. Elimina features de bajo impacto (ruido)
-      7. Split 80/20 y persiste:
-           ABT_featured_train.csv → entrenamiento (80% de clientes)
-           ABT_featured_test.csv  → evaluación   (20% de clientes)
-
-    Nota: el separador del fichero VIP es coma (',') ya que es un CSV procesado.
+    Pipeline de ingeniería de características:
+      1. Carga ABT_cleaned.csv
+      2. Carga perfil de cliente (clientes_vip_para_merge.csv)
+      3. Agrega movimientos por CLIENTE_ID x MES
+      4. Añade features temporales y ratios financieros
+      5. Construye ventana deslizante de 3 meses (M1, M2, M3 → target)
+      6. Elimina features de bajo impacto
+      7. Split 80/20 aleatorio
+      8. Guarda train, test y futuro en data/processed/
     """
     config = load_config()
     processed_path = Path(config['paths']['processed_data'])
 
-    # --- 1. Cargar ABT limpio ---
+    # Cargar ABT limpio
     input_file = processed_path / config['paths']['files']['cleaned']
     print(f"[>] Cargando ABT limpio desde: {input_file}")
     df_abt = pd.read_csv(input_file, low_memory=False)
@@ -295,7 +279,7 @@ def run_features_pipeline():
             f"Presentes: {set(df_abt.columns)}"
         )
 
-    # --- 2. Cargar perfil de cliente (clientes_vip) ---
+    # Cargar perfil de cliente
     vip_file = processed_path / config['paths']['files']['clients_vip']
     print(f"[>] Cargando perfil de clientes desde: {vip_file}")
     df_clients = pd.read_csv(vip_file, low_memory=False)
@@ -305,30 +289,27 @@ def run_features_pipeline():
     if bool_cols:
         df_clients[bool_cols] = df_clients[bool_cols].astype(int)
 
-    # --- 3. Agregar movimientos por CLIENTE_ID x MES ---
+    # Agregar movimientos por CLIENTE_ID x MES
     print("[>] Agregando movimientos por cliente y mes...")
     df_monthly = aggregate_monthly(df_abt)
     print(f"    Tablon mensual: {df_monthly.shape[0]:,} filas x {df_monthly.shape[1]} columnas.")
 
-    # --- 4. Merge con variables de cliente ---
+    # Merge con variables de cliente
     print("[>] Enriqueciendo con perfil de cliente...")
     df_enriquecido = pd.merge(df_monthly, df_clients, on=['CLIENTE_ID', 'MES'], how='left')
     print(f"    Tras merge: {df_enriquecido.shape[0]:,} filas x {df_enriquecido.shape[1]} columnas.")
 
-    # --- 5. Features temporales y ratios financieros ---
+    # Features temporales y ratios financieros
     print("[>] Generando features temporales y ratios...")
     df_con_tiempo = create_time_features(df_enriquecido)
 
-    # --- 6. Ventana deslizante 3 meses → predice mes 4 ---
+    # Ventana deslizante de 3 meses
     print("[>] Construyendo dataset de ventana deslizante (3 meses -> predice mes 4)...")
     df_entrenamiento, df_futuro = create_rolling_window_dataset(df_con_tiempo)
 
-    # --- 6.5 Eliminar columnas de perfil de cliente sin impacto predictivo ---
-    # (identificadas previamente con correlacion < 0.02 con los targets)
-    # Ahora los prefijos M1_/M2_/M3_ aplican solo a columnas comportamentales,
-    # por lo que el ruido de perfil se elimina directamente por nombre.
+    # Eliminar columnas de bajo impacto predictivo
     cols_ruido_perfil = ['CAT_SE007', 'TOTAL_SEGUROS', 'RESTO_PASIVO_DMK_CT']
-    # Columnas comportamentales de baja correlacion → eliminar las 3 versiones (M1, M2, M3)
+    # Comportamentales de baja correlación: se eliminan en sus 3 versiones (M1, M2, M3)
     cols_ruido_comportamiento = [
         'CAT_CONSUMO_BASICO_IN', 'CAT_OCIO_IN',
         'CAT_SUMINISTROS_IN', 'CAT_TRANSPORTE_IN',
@@ -353,7 +334,7 @@ def run_features_pipeline():
     print(f"    Total clientes con ventana completa: {df_entrenamiento.shape[0]:,} "
           f"(ventana sep-oct-nov -> target dic).")
 
-    # --- 7. Split train / test (80/20 por cliente) ---
+    # Split train / test (80/20 aleatorio)
     test_size    = config.get('ml', {}).get('test_size', 0.2)
     random_state = config.get('ml', {}).get('random_state', 42)
     df_train, df_test = train_test_split(
@@ -363,7 +344,7 @@ def run_features_pipeline():
     )
     print(f"    Split -> train: {len(df_train):,} clientes | test: {len(df_test):,} clientes")
 
-    # --- 8. Persistencia: tres ficheros ---
+    # Persistencia
     out_train  = processed_path / config['paths']['files']['featured_train']
     out_test   = processed_path / config['paths']['files']['featured_test']
     out_futuro = processed_path / config['paths']['files']['featured_futuro']
@@ -374,8 +355,7 @@ def run_features_pipeline():
     df_test.to_csv(out_test, index=False)
     print(f"[OK] ABT_featured_test.csv   guardado en: {out_test}")
 
-    # Dataset de inferencia real: TODOS los clientes con ventana [Oct, Nov, Dic]
-    # → el que usa advisor_engine e interface para predecir Enero
+    # Dataset de inferencia: todos los clientes con ventana [Oct, Nov, Dic] → predice Enero
     df_futuro.to_csv(out_futuro, index=False)
     print(f"[OK] ABT_featured_futuro.csv guardado en: {out_futuro}  ({len(df_futuro):,} clientes)")
 
