@@ -94,7 +94,7 @@ def create_time_features(df):
     de año relativo del dataset.
 
     Nuevas columnas generadas:
-      AÑO                → año relativo del dataset (2 = segundo año).
+    ANIO               → año relativo del dataset (2 = segundo año).
                            Permite concatenar datasets de distintos años
                            sin perder la referencia temporal.
       BALANCE_NETO       → TOTAL_INGRESOS_MES − TOTAL_GASTOS_MES
@@ -114,12 +114,22 @@ def create_time_features(df):
     """
     df = df.copy()
 
-    # Año relativo del dataset
-    df['AÑO'] = 2  # Año relativo del dataset (2 = segundo año)
+    # Con el ABT limpio, MES llega como índice secuencial 1..24.
+    # Lo convertimos a año/mes calendario del dataset para que el modelo
+    # pueda aprender estacionalidad y para mantener coherencia con ABT_final.
+    mes_secuencial = df['MES'].astype(int)
+    df['ANIO'] = ((mes_secuencial - 1) // 12) + 1
+    df['MES_IDX'] = mes_secuencial
+    df['MES'] = ((mes_secuencial - 1) % 12) + 1
 
     # Ratios financieros mensuales
     df['BALANCE_NETO']  = df['TOTAL_INGRESOS_MES'] - df['TOTAL_GASTOS_MES']
     df['RATIO_ING_GAS'] = df['TOTAL_INGRESOS_MES'] / (df['TOTAL_GASTOS_MES'] + 1)
+
+    # Estacionalidad mensual codificada en seno/coseno
+    mes_radians = 2 * np.pi * (df['MES'].astype(float) - 1.0) / 12.0
+    df['MES_SIN'] = np.sin(mes_radians)
+    df['MES_COS'] = np.cos(mes_radians)
 
     # Proporción de movimientos de crédito vs total de gasto
     col_credito_out = 'CAT_MOVIMIENTOS_MONETARIOS_OUT'
@@ -127,6 +137,15 @@ def create_time_features(df):
         df['TASA_USO_CREDITO'] = df[col_credito_out] / (df['TOTAL_GASTOS_MES'] + 1)
     else:
         df['TASA_USO_CREDITO'] = 0.0
+
+    # Señales de tendencia y suavizado por cliente
+    df = df.sort_values(['CLIENTE_ID', 'ANIO', 'MES']).reset_index(drop=True)
+    grupo = df.groupby('CLIENTE_ID', group_keys=False)
+
+    for col in ['TOTAL_INGRESOS_MES', 'TOTAL_GASTOS_MES', 'BALANCE_NETO']:
+        df[f'{col}_DELTA_1M'] = grupo[col].diff().fillna(0.0)
+        df[f'{col}_MA_3'] = grupo[col].transform(lambda s: s.rolling(window=3, min_periods=1).mean())
+        df[f'{col}_MA_6'] = grupo[col].transform(lambda s: s.rolling(window=6, min_periods=1).mean())
 
     return df
 
@@ -239,12 +258,12 @@ def run_features_pipeline():
     df_monthly = pd.merge(df_monthly, df_clients, on=['CLIENTE_ID', 'MES'], how='left')
     print(f"    Tras merge: {df_monthly.shape[0]:,} filas x {df_monthly.shape[1]} columnas.")
 
-    # ── Filtrar solo clientes con los 4 meses completos ──────────────────────
+    # ── Filtrar solo clientes con los 24 meses completos ─────────────────────
     conteo = df_monthly.groupby('CLIENTE_ID')['MES'].nunique()
-    ids_completos = conteo[conteo == 4].index
+    ids_completos = conteo[conteo == 24].index
     df_monthly = df_monthly[df_monthly['CLIENTE_ID'].isin(ids_completos)].copy()
     n_clientes = len(ids_completos)
-    print(f"    Clientes con 4 meses completos: {n_clientes:,} "
+    print(f"    Clientes con 24 meses completos: {n_clientes:,} "
           f"-> {df_monthly.shape[0]:,} filas.")
 
     # ── Añadir targets (ingresos y gastos del mes siguiente) ─────────────────
@@ -259,10 +278,9 @@ def run_features_pipeline():
 
     # Reordenar columnas: CLIENTE_ID | AÑO | MES | features... | targets...
     target_cs = [c for c in df_monthly.columns if c.startswith('TARGET_')]
-    anio_col  = df_monthly.columns[27]  # posicion fija del esquema antes del reorden
     resto_cs  = [c for c in df_monthly.columns
-                 if c not in ('CLIENTE_ID', 'MES', anio_col) and c not in target_cs]
-    df_monthly = df_monthly[['CLIENTE_ID', anio_col, 'MES'] + resto_cs + target_cs]
+                 if c not in ('CLIENTE_ID', 'ANIO', 'MES') and c not in target_cs]
+    df_monthly = df_monthly[['CLIENTE_ID', 'ANIO', 'MES'] + resto_cs + target_cs]
 
     out_file = processed_path / config['paths']['files']['featured']
     df_monthly.to_csv(out_file, index=False)

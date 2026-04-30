@@ -4,7 +4,7 @@ import plotly.express as px
 import plotly.graph_objects as go
 import requests
 from pathlib import Path
-from src.utils import load_config, extraer_categorias
+from src.utils import load_config, extraer_categorias, obtener_historial_cliente
 from src.advisor_engine import get_lstm_predictions
 
 # URL base de la API (ajustar si cambia el puerto o host)
@@ -22,7 +22,12 @@ st.set_page_config(page_title="Asesor ABANCA", page_icon="images/favicon.ico", l
 @st.cache_data
 def cargar_dataset() -> pd.DataFrame:
     """Carga y cachea el dataset procesado."""
-    return pd.read_csv(ABT_PATH)
+    df = pd.read_csv(ABT_PATH)
+    if 'ANIO' in df.columns and 'MES' in df.columns:
+        df = df.sort_values(['CLIENTE_ID', 'ANIO', 'MES']).reset_index(drop=True)
+    elif 'MES' in df.columns:
+        df = df.sort_values(['CLIENTE_ID', 'MES']).reset_index(drop=True)
+    return df
 
 
 df_abt = cargar_dataset()
@@ -92,21 +97,22 @@ with col_user:
 st.divider()
 
 # Datos del usuario seleccionado
-fila = df_abt[df_abt["CLIENTE_ID"].astype(str) == str(usuario_seleccionado)].iloc[0]
+historial_cliente = obtener_historial_cliente(df_abt, usuario_seleccionado, n_meses=6)
+fila = historial_cliente.iloc[-1]
 
 # DASHBOARD
 c1, c2 = st.columns(2)
 
 with c1:
-    st.markdown("### Tendencia de Balance Neto (Histórico + Proyectado)")
+    st.markdown("### Tendencia de Balance Neto")
 
-    balances = [
-        float(fila["M1_BALANCE_NETO"]),
-        float(fila["M2_BALANCE_NETO"]),
-        float(fila["M3_BALANCE_NETO"]),
-    ]
-    meses_hist = ["Mes -2", "Mes -1", "Mes actual"]
+    balances = historial_cliente["BALANCE_NETO"].astype(float).tolist() if "BALANCE_NETO" in historial_cliente.columns else []
+    if "ANIO" in historial_cliente.columns and "MES" in historial_cliente.columns:
+        meses_hist = [f"A{int(a)}-M{int(m)}" for a, m in zip(historial_cliente["ANIO"], historial_cliente["MES"])]
+    else:
+        meses_hist = [f"Mes {i+1}" for i in range(len(historial_cliente))]
 
+    data_pred = {}
     try:
         data_pred = get_lstm_predictions(usuario_seleccionado)
         balance_pred = data_pred["ingresos_proyectado"] - data_pred["gastos_proyectado"]
@@ -118,45 +124,47 @@ with c1:
 
     fig_lineas = go.Figure()
     
-    # Trazo histórico (solo línea para la leyenda)
-    fig_lineas.add_trace(go.Scatter(
-        x=meses_hist,
-        y=balances,
-        name="Histórico",
-        mode="lines",
-        line=dict(color="#004F9E", width=4)
-    ))
-    
-    # Trazo histórico (solo puntos visibles en gráfico, no en leyenda)
-    fig_lineas.add_trace(go.Scatter(
-        x=meses_hist,
-        y=balances,
-        showlegend=False,
-        mode="markers",
-        marker=dict(color="#004F9E", size=8),
-        hoverinfo="skip"
-    ))
-    
-    # Trazo predictivo conectando M3 con la predicción
-    if len(balances_totales) > 3:
-        # Línea punteada (limpia para la leyenda)
+    if balances:
+        # Trazo histórico (últimos 6 meses)
         fig_lineas.add_trace(go.Scatter(
-            x=[meses_hist[-1], meses_totales[-1]],
-            y=[balances[-1], balances_totales[-1]],
-            name="Proyección",
+            x=meses_hist,
+            y=balances,
+            name="Histórico",
             mode="lines",
-            line=dict(color="#004F9E", width=4, dash='dash')
+            line=dict(color="#004F9E", width=4)
         ))
         
-        # Puntos predictivos visibles en gráfico, no en leyenda
+        # Trazo histórico (solo puntos visibles en gráfico, no en leyenda)
         fig_lineas.add_trace(go.Scatter(
-            x=[meses_hist[-1], meses_totales[-1]],
-            y=[balances[-1], balances_totales[-1]],
+            x=meses_hist,
+            y=balances,
             showlegend=False,
             mode="markers",
             marker=dict(color="#004F9E", size=8),
             hoverinfo="skip"
         ))
+        
+        # Trazo predictivo conectando el último punto histórico con la predicción
+        if len(balances_totales) > len(balances):
+            fig_lineas.add_trace(go.Scatter(
+                x=[meses_hist[-1], meses_totales[-1]],
+                y=[balances[-1], balances_totales[-1]],
+                name="Proyección",
+                mode="lines",
+                line=dict(color="#004F9E", width=4, dash='dash')
+            ))
+            
+            # Puntos predictivos visibles en gráfico, no en leyenda
+            fig_lineas.add_trace(go.Scatter(
+                x=[meses_hist[-1], meses_totales[-1]],
+                y=[balances[-1], balances_totales[-1]],
+                showlegend=False,
+                mode="markers",
+                marker=dict(color="#004F9E", size=8),
+                hoverinfo="skip"
+            ))
+    else:
+        st.info("No se han encontrado columnas de balance neto para construir el histórico.")
 
     fig_lineas.update_layout(
         height=350,
@@ -168,10 +176,20 @@ with c1:
     )
     st.plotly_chart(fig_lineas, use_container_width=True)
 
-with c2:
-    st.markdown("### Distribución de Gastos (Mes actual - M3)")
+    metric_col1, metric_col2, metric_col3 = st.columns(3)
+    with metric_col1:
+        st.metric("Ingresos predichos", f"{data_pred.get('ingresos_proyectado', 0):.2f} €")
+    with metric_col2:
+        st.metric("Gastos predichos", f"{data_pred.get('gastos_proyectado', 0):.2f} €")
+    with metric_col3:
+        st.metric("Balance predicho", f"{(data_pred.get('ingresos_proyectado', 0) - data_pred.get('gastos_proyectado', 0)):.2f} €")
 
-    # Extraer categorías de gastos de M3 usando la función compartida
+
+
+with c2:
+    st.markdown("### Gastos por categorías del último mes disponible")
+
+    # Extraer categorías de gastos del último mes disponible usando la función compartida
     valores_cat = extraer_categorias(fila, tipo="OUT")
 
     if valores_cat:
@@ -193,7 +211,7 @@ with c2:
         fig_donut.update_layout(height=350, margin=dict(l=0, r=0, t=10, b=0))
         st.plotly_chart(fig_donut, use_container_width=True)
     else:
-        st.info("Sin datos de gastos categorizados para este cliente en M3.")
+        st.info("Sin datos de gastos categorizados para este cliente en el último mes disponible.")
 
 st.divider()
 
@@ -226,7 +244,7 @@ if prompt := st.chat_input("¿En qué puedo ayudarte hoy?"):
             response.raise_for_status()
             datos = response.json()
             respuesta = datos.get("respuesta_asesor", "No se recibió respuesta del asesor.")
-            data = datos.get("data", 'No hay datos')
+            data = datos.get("predicciones", {})
             
         except requests.exceptions.ConnectionError:
             respuesta = ("No se pudo conectar con la API. "
@@ -242,11 +260,13 @@ if prompt := st.chat_input("¿En qué puedo ayudarte hoy?"):
                 col_ing, col_gas, col_bal = st.columns(3)
                 ingresos = data.get("ingresos_proyectado", 0)
                 gastos = data.get("gastos_proyectado", 0)
-                balance = ingresos - gastos
+                balance = data.get("balance_proyectado", ingresos - gastos)
                 
                 col_ing.metric("Ingresos Proyectados", f"{ingresos:.2f} €")
                 col_gas.metric("Gastos Proyectados", f"{gastos:.2f} €")
                 col_bal.metric("Balance Neto", f"{balance:.2f} €")
+                st.caption(f"Ingresos: {data.get('detalles_ingresos', '')}")
+                st.caption(f"Gastos: {data.get('detalles_gastos', '')}")
                 
         st.session_state.messages.append({
             "role": "assistant", 

@@ -45,7 +45,7 @@ ml:
   hidden_size: 64
   num_layers: 1
   lstm_dropout: 0.2
-  seq_length: 6
+  seq_length: 4
   batch_size: 32
   epochs: 50
   learning_rate: 0.001

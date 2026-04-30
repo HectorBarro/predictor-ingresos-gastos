@@ -40,8 +40,4 @@ class LSTMForecaster(nn.Module):
         x = self.dropout(x)
         
         preds = self.out(x)
-        
-        # Aplicamos ReLU final porque ni ingresos ni gastos pueden ser negativos
-        preds = torch.relu(preds)
-        
         return preds
