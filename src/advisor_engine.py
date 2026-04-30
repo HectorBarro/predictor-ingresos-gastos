@@ -1,86 +1,150 @@
 import json
 from pathlib import Path
 import pandas as pd
-import joblib
+import torch
+import numpy as np
+from sklearn.preprocessing import StandardScaler
+
 from src.llm.chains import classify_request, predict_balance, viability_purchase
 from src.utils import load_config, extraer_categorias
+from src.models.network import LSTMForecaster
+import joblib
 
-# Cache de modelos: se cargan en la primera petición, no al importar el módulo
+# Cache de modelos: se cargan en la primera petición
 _recursos: dict = {}
 
 def _cargar_recursos() -> dict:
-    """Carga modelos y dataset la primera vez. Falla con mensaje claro si no existen."""
+    """Carga modelo LSTM, dataset y scaler. Falla con mensaje claro si no existen."""
     if _recursos:
         return _recursos
 
     config = load_config()
-    model_ing_path = Path(config['ml']['model_output_ingresos'])
-    model_gas_path = Path(config['ml']['model_output_gastos'])
-    abt_path = Path(config['paths']['processed_data']) / config['paths']['files']['featured_futuro']
+    model_path = Path(config['ml'].get('model_output_lstm', 'src/models/model_lstm.pt'))
+    scaler_path = Path(config['ml'].get('scaler_output_lstm', 'src/models/scaler_lstm.joblib'))
+    # Usar el ABT final como fuente de historial
+    abt_path = Path(config['paths']['processed_data']) / config['paths']['files']['final']
 
-    if not model_ing_path.exists():
+    if not model_path.exists():
         raise RuntimeError(
-            f"Modelo de ingresos no encontrado en '{model_ing_path}'. "
-            "Ejecuta primero: python -m src.models.train"
-        )
-    if not model_gas_path.exists():
-        raise RuntimeError(
-            f"Modelo de gastos no encontrado en '{model_gas_path}'. "
+            f"Modelo LSTM no encontrado en '{model_path}'. "
             "Ejecuta primero: python -m src.models.train"
         )
     if not abt_path.exists():
         raise RuntimeError(
-            f"Dataset de predicción no encontrado en '{abt_path}'. "
+            f"Dataset no encontrado en '{abt_path}'. "
             "Ejecuta primero: python -m src.pipeline.features"
         )
 
-    _recursos['model_ingresos'] = joblib.load(model_ing_path)
-    _recursos['model_gastos']   = joblib.load(model_gas_path)
-    _recursos['df_abt']         = pd.read_csv(abt_path)
+    # Cargar dataset
+    df_abt = pd.read_csv(abt_path)
+    if 'ANIO' in df_abt.columns and 'MES' in df_abt.columns:
+        df_abt = df_abt.sort_values(['CLIENTE_ID', 'ANIO', 'MES']).reset_index(drop=True)
+    elif 'MES' in df_abt.columns:
+        df_abt = df_abt.sort_values(['CLIENTE_ID', 'MES']).reset_index(drop=True)
+    # Determinar columnas de features
+    COLS_EXCLUIR = {'CLIENTE_ID', 'MES', 'ANIO', 'TARGET_INGRESOS_PROX_MES', 'TARGET_GASTOS_PROX_MES'}
+    target_cols = [
+        config['ml'].get('target_ingresos', 'TARGET_INGRESOS_PROX_MES'),
+        config['ml'].get('target_gastos', 'TARGET_GASTOS_PROX_MES'),
+    ]
+    feature_cols = [c for c in df_abt.columns if c not in COLS_EXCLUIR and c not in target_cols]
+
+    # Cargar scaler (si existe) o avisar
+    if scaler_path.exists():
+        scaler = joblib.load(scaler_path)
+    else:
+        scaler = None
+
+    # Cargar modelo LSTM con input_size correcto
+    device = 'cuda' if torch.cuda.is_available() else 'cpu'
+    model = LSTMForecaster(
+        input_size=len(feature_cols),
+        hidden_size=config['ml'].get('hidden_size', 64),
+        num_layers=config['ml'].get('num_layers', 1),
+        dropout=config['ml'].get('lstm_dropout', 0.2)
+    )
+    model.load_state_dict(torch.load(model_path, map_location=device))
+    model.to(device)
+    model.eval()
+
+    _recursos['model_lstm'] = model
+    _recursos['df_abt'] = df_abt
+    _recursos['device'] = device
+    _recursos['config'] = config
+    _recursos['scaler'] = scaler
+    _recursos['feature_cols'] = feature_cols
+    
     return _recursos
 
 
-def get_xgboost_data(user_id):
+def get_lstm_predictions(user_id, seq_length: int = 6):
     """
-    Llama a los modelos XGBoost entrenados para predecir los gastos e ingresos
-    del usuario seleccionado basándose en las variables de su última ventana.
+    Realiza predicciones LSTM para un usuario específico.
+    
+    Extrae los últimos seq_length meses del usuario, normaliza,
+    pasa por el modelo y retorna predicciones de ingresos y gastos.
     """
     r = _cargar_recursos()
-    model_ingresos = r['model_ingresos']
-    model_gastos   = r['model_gastos']
-    df_abt         = r['df_abt']
+    model = r['model_lstm']
+    df_abt = r['df_abt']
+    device = r['device']
+    config = r['config']
+    
+    # Obtener secuencia del cliente
+    client_data = df_abt[df_abt['CLIENTE_ID'] == int(user_id)].copy()
+    if client_data.empty:
+        raise ValueError(f"El cliente {user_id} no existe en el dataset.")
+    
+    if len(client_data) < seq_length:
+        raise ValueError(
+            f"El cliente {user_id} tiene {len(client_data)} registros, "
+            f"pero necesitamos al menos {seq_length} para LSTM."
+        )
+    
+    # Obtener últimos seq_length meses
+    client_data = client_data.tail(seq_length)
 
-    # Validar que el usuario existe en el dataset
-    row = df_abt[df_abt["CLIENTE_ID"] == int(user_id)]
-    if row.empty:
-        raise ValueError(f"El cliente {user_id} no existe en el dataset de inferencia.")
+    # Normalizar features con el scaler entrenado
+    feature_cols = r.get('feature_cols')
+    scaler = r.get('scaler')
+    if scaler is not None:
+        client_data.loc[:, feature_cols] = scaler.transform(client_data[feature_cols].astype(float))
 
-    # Usamos feature_names_in_ para mantener el mismo orden de columnas que en training
-    ingresos_pred = float(model_ingresos.predict(row[model_ingresos.feature_names_in_])[0])
-    gastos_pred   = float(model_gastos.predict(row[model_gastos.feature_names_in_])[0])
-
-    # Generar resumen de categorías del mes actual (M3) para dar contexto al LLM
-    gastos_dict = extraer_categorias(row.iloc[0], tipo="OUT")
-    ingresos_dict = extraer_categorias(row.iloc[0], tipo="IN")
-
+    # Convertir a tensor
+    X_scaled = client_data[feature_cols].values
+    X_tensor = torch.tensor(X_scaled, dtype=torch.float32).unsqueeze(0).to(device)
+    
+    # Predicción
+    with torch.no_grad():
+        preds = model(X_tensor).cpu().numpy()[0]
+    
+    ingresos_pred = float(max(0, preds[0]))
+    gastos_pred = float(max(0, preds[1]))
+    
+    # Extraer categorías del último mes (para contexto)
+    last_row = client_data.iloc[-1]
+    gastos_dict = extraer_categorias(last_row, tipo="OUT")
+    ingresos_dict = extraer_categorias(last_row, tipo="IN")
+    
     total_gastos = sum(gastos_dict.values())
     if total_gastos > 0:
         gastos_desc = ", ".join([f"{k} ({v/total_gastos*100:.0f}%)" for k, v in sorted(gastos_dict.items(), key=lambda item: item[1], reverse=True)[:4]])
     else:
         gastos_desc = "Sin gastos categorizados"
-
+    
     total_ingresos = sum(ingresos_dict.values())
     if total_ingresos > 0:
         ingresos_desc = ", ".join([f"{k} ({v/total_ingresos*100:.0f}%)" for k, v in sorted(ingresos_dict.items(), key=lambda item: item[1], reverse=True)[:3]])
     else:
         ingresos_desc = "Sin ingresos categorizados"
-
+    
     return {
         "ingresos_proyectado": round(ingresos_pred, 2),
         "resultados_ingresos": ingresos_desc,
         "gastos_proyectado": round(gastos_pred, 2),
         "resultados_gastos": gastos_desc
     }
+
 
 def process_user_request(user_id, query):
     """Recibe un user_id y una consulta, clasifica la intención y devuelve (respuesta, data)."""
@@ -104,9 +168,9 @@ def process_user_request(user_id, query):
     if categoria == "DESCONOCIDO":
         return classification.get("explicacion", "Lo siento, no he podido entender tu consulta."), data
 
-    # Obtenemos los datos de XGBoost
+    # Obtenemos los datos del modelo LSTM
     try:
-        data = get_xgboost_data(user_id)
+        data = get_lstm_predictions(user_id)
     except Exception as e:
         return f"Error al obtener datos financieros: {e}", {}
     
@@ -145,9 +209,10 @@ def process_user_request(user_id, query):
 
     return classification.get("explicacion", "No he podido procesar tu consulta."), data
 
+
 if __name__ == "__main__":
     # Prueba del sistema completo
-    resultado = get_xgboost_data(user_id="49409093")
+    resultado = get_lstm_predictions(user_id="49409093")
     # resultado = process_user_request(user_id="49409093", query="Quiero comprar una moto de 300 euros en un plazo de 10 meses")
     print("\nRESPUESTA DEL ASESOR ABANCA:")
     print(resultado)

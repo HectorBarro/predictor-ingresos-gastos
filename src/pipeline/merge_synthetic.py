@@ -69,7 +69,7 @@ def run_merge_pipeline():
     processed_path = Path(config['paths']['processed_data'])
 
     orig_file = processed_path / config['paths']['files']['featured']
-    syn_file  = processed_path / 'ABT_synthetic_hifi.csv'
+    syn_file  = processed_path / config['paths']['files']['synthetic_hifi']
 
     # ── Cargar y normalizar columna de anio ───────────────────────────────────
     print(f"[>] Cargando datos reales: {orig_file}")

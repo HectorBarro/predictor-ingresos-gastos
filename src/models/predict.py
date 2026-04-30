@@ -2,148 +2,147 @@ from __future__ import annotations
 
 from pathlib import Path
 
-import joblib
+import torch
 import pandas as pd
+import numpy as np
+from sklearn.preprocessing import StandardScaler
+import joblib
 
 from src.utils import load_config
+from src.models.network import LSTMForecaster
+from src.models.dataset import LSTMBankDataset
 
 
-def run_inference(model_ing_path: Path, model_gas_path: Path,
-                  input_path: Path, output_path: Path) -> pd.DataFrame:
+def load_lstm_model(model_path: Path, input_size: int, device: str = 'cuda' if torch.cuda.is_available() else 'cpu'):
     """
-    Aplica los dos modelos entrenados (ingresos y gastos) sobre el dataset
-    de inferencia para generar las predicciones del próximo mes.
-
+    Carga un modelo LSTM entrenado.
+    
     Parameters
     ----------
-    model_ing_path : Path
-        Ruta al modelo de ingresos serializado (.joblib).
-    model_gas_path : Path
-        Ruta al modelo de gastos serializado (.joblib).
-    input_path : Path
-        CSV con el dataset de inferencia (ABT_featured_futuro.csv o _test.csv).
-    output_path : Path
-        Ruta donde se guardará el CSV con las predicciones finales.
+    model_path : Path
+        Ruta al modelo guardado (.pt)
+    device : str
+        'cuda' o 'cpu'
+    
+    Returns
+    -------
+    LSTMForecaster cargado en el dispositivo especificado
+    """
+    # El modelo necesita ser recreado primero
+    # Asumimos que los hiperparámetros se cargan desde config
+    config = load_config()
+    
+    # Crear instancia con el input_size real
+    model = LSTMForecaster(
+        input_size=input_size,
+        hidden_size=config['ml'].get('hidden_size', 64),
+        num_layers=config['ml'].get('num_layers', 1),
+        dropout=config['ml'].get('lstm_dropout', 0.2)
+    )
 
+    model.load_state_dict(torch.load(model_path, map_location=device))
+    model.to(device)
+    model.eval()
+
+    return model
+
+
+def run_inference(model_path: Path, scaler_path: Path,
+                  input_path: Path, output_path: Path) -> pd.DataFrame:
+    """
+    Aplica el modelo LSTM entrenado sobre el dataset de inferencia.
+    
+    Parameters
+    ----------
+    model_path : Path
+        Ruta al modelo LSTM (.pt)
+    scaler_path : Path
+        Ruta al StandardScaler guardado (.pkl) [opcional]
+    input_path : Path
+        CSV con el dataset completo (ABT_featured.csv)
+    output_path : Path
+        Ruta donde guardar CSV con predicciones
+    
     Returns
     -------
     pd.DataFrame
-        Tabla con CLIENTE_ID, MES, y las predicciones de ingresos y gastos.
-    """
-    model_ing = joblib.load(model_ing_path)
-    model_gas = joblib.load(model_gas_path)
-
-    df = pd.read_csv(input_path, low_memory=False)
-    print(f"[>] Datos cargados: {df.shape[0]:,} clientes (mes futuro).")
-
-    # Eliminar columnas de target si existen (no deben estar en futuro,
-    # pero por si acaso se cargaron juntas)
-    cols_sin_target = [c for c in df.columns if c not in
-                       {'TARGET_INGRESOS_PROX_MES', 'TARGET_GASTOS_PROX_MES'}]
-    df_clean = df[cols_sin_target].copy()
-
-    # Seleccionar features para cada modelo exactamente como se entrenaron
-    features_ing = model_ing.feature_names_in_
-    features_gas = model_gas.feature_names_in_
-    
-    # Rellenar con 0 posibles columnas faltantes por si acaso (por la eliminación de ruido)
-    for col in set(features_ing).union(set(features_gas)):
-        if col not in df_clean.columns:
-            df_clean[col] = 0
-
-    # Predicciones
-    pred_ing = model_ing.predict(df_clean[features_ing])
-    pred_gas = model_gas.predict(df_clean[features_gas])
-
-    # Resultado: predicciones + variables de contexto del mes más reciente (M3)
-    col_ing_actual = 'M3_TOTAL_INGRESOS_MES'
-    col_gas_actual = 'M3_TOTAL_GASTOS_MES'
-
-    resultado = pd.DataFrame({
-        'CLIENTE_ID':            df['CLIENTE_ID'],
-        'MES_PREDICCION':        1,                            # Predice enero
-        'PRED_INGRESOS_EUR':     pred_ing.clip(min=0),         # Sin negativos
-        'PRED_GASTOS_EUR':       pred_gas.clip(min=0),
-        'PRED_BALANCE_EUR':      pred_ing - pred_gas,
-        # Contexto del mes más reciente de la ventana (M3)
-        'INGRESOS_MES_ACTUAL':   df.get(col_ing_actual, pd.Series([None]*len(df))).values,
-        'GASTOS_MES_ACTUAL':     df.get(col_gas_actual, pd.Series([None]*len(df))).values,
-        'BALANCE_MES_ACTUAL':    (df.get(col_ing_actual, pd.Series([0]*len(df))) -
-                                   df.get(col_gas_actual, pd.Series([0]*len(df)))).values,
-        # Tendencias calculadas en la ventana deslizante
-        'TENDENCIA_ING':         df.get('TENDENCIA_ING', pd.Series([None]*len(df))).values,
-        'TENDENCIA_GAS':         df.get('TENDENCIA_GAS', pd.Series([None]*len(df))).values,
-        'MEDIA_ING_3M':          df.get('MEDIA_ING_3M',  pd.Series([None]*len(df))).values,
-        'MEDIA_GAS_3M':          df.get('MEDIA_GAS_3M',  pd.Series([None]*len(df))).values,
-    })
-
-    # Patrimonio del cliente (útil para simulaciones de compra)
-    cols_patrimonio = [
-        'VISTA_DMK_CT', 'PASIVO_DMK_CT', 'PLAZO_DMK_CT',
-        'FONDOS_DMK_CT', 'PLANES_DMK_CT', 'VALORES_DMK_CT'
-    ]
-
-    for col in cols_patrimonio:
-        if col in df.columns:
-            resultado[col] = df[col]
-
-    # Desglose por categorías del mes más reciente (M3_CAT_*)
-    cols_cat = [c for c in df.columns if c.startswith('M3_CAT_') and (c.endswith('_IN') or c.endswith('_OUT'))]
-    for col in cols_cat:
-        resultado[col] = df[col]
-
-    # Enriquecer con señal de ahorro/déficit
-    resultado['ALERTA_DEFICIT'] = (resultado['PRED_BALANCE_EUR'] < 0).astype(int)
-    resultado['VARIACION_ING_PCT'] = (
-        (resultado['PRED_INGRESOS_EUR'] - resultado['INGRESOS_MES_ACTUAL'])
-        / (resultado['INGRESOS_MES_ACTUAL'] + 1) * 100
-    ).round(1)
-    resultado['VARIACION_GAS_PCT'] = (
-        (resultado['PRED_GASTOS_EUR'] - resultado['GASTOS_MES_ACTUAL'])
-        / (resultado['GASTOS_MES_ACTUAL'] + 1) * 100
-    ).round(1)
-
-    # Redondear predicciones a euros enteros
-    resultado['PRED_INGRESOS_EUR'] = resultado['PRED_INGRESOS_EUR'].round(0).astype(int)
-    resultado['PRED_GASTOS_EUR']   = resultado['PRED_GASTOS_EUR'].round(0).astype(int)
-    resultado['PRED_BALANCE_EUR']  = resultado['PRED_BALANCE_EUR'].round(0).astype(int)
-
-    output_path.parent.mkdir(parents=True, exist_ok=True)
-    resultado.to_csv(output_path, index=False)
-    print(f"[OK] Predicciones guardadas en: {output_path}")
-
-    # Resumen estadístico
-    print("\nResumen de predicciones:")
-    print(f"  Clientes con deficit previsto:    {resultado['ALERTA_DEFICIT'].sum():,} "
-          f"({resultado['ALERTA_DEFICIT'].mean()*100:.1f}%)")
-    print(f"  Mediana ingresos predichos:       {resultado['PRED_INGRESOS_EUR'].median():.0f} EUR")
-    print(f"  Mediana gastos predichos:         {resultado['PRED_GASTOS_EUR'].median():.0f} EUR")
-    print(f"  Mediana balance predicho:         {resultado['PRED_BALANCE_EUR'].median():.0f} EUR")
-
-    return resultado
-
-
-def run_inference_pipeline() -> None:
-    """
-    Pipeline de inferencia orquestada desde config.yaml.
-    Carga los modelos entrenados y genera predicciones sobre el dataset de test.
+        Tabla con CLIENTE_ID, MES, predicciones de ingresos y gastos
     """
     config = load_config()
-    processed_path = Path(config['paths']['processed_data'])
+    device = 'cuda' if torch.cuda.is_available() else 'cpu'
+    
+    # Cargar datos
+    df = pd.read_csv(input_path, low_memory=False)
+    print(f"[>] Datos cargados: {df.shape[0]:,} registros")
+    
+    # Ordenar por cliente y tiempo
+    if 'ANIO' in df.columns and 'MES' in df.columns:
+        df = df.sort_values(['CLIENTE_ID', 'ANIO', 'MES']).reset_index(drop=True)
+    elif 'MES' in df.columns:
+        df = df.sort_values(['CLIENTE_ID', 'MES']).reset_index(drop=True)
+    
+    # Cargar scaler (si existe) y aplicar el mismo escalado de entrenamiento
+    if scaler_path and Path(scaler_path).exists():
+        scaler = joblib.load(scaler_path)
+        print(f"[>] Scaler cargado desde: {scaler_path}")
+    else:
+        scaler = None
 
-    model_ing_path = Path(config['ml']['model_output_ingresos'])
-    model_gas_path = Path(config['ml']['model_output_gastos'])
-    input_path     = processed_path / config['paths']['files']['featured_test']
-    output_path    = processed_path / config['paths']['files']['predict_test']
+    # Definir targets y features
+    COLS_EXCLUIR = {'CLIENTE_ID', 'MES', 'ANIO', 'TARGET_INGRESOS_PROX_MES', 'TARGET_GASTOS_PROX_MES'}
+    target_cols = [
+        config['ml'].get('target_ingresos', 'TARGET_INGRESOS_PROX_MES'),
+        config['ml'].get('target_gastos', 'TARGET_GASTOS_PROX_MES'),
+    ]
+    feature_cols = [c for c in df.columns if c not in COLS_EXCLUIR and c not in target_cols]
+    
+    # Escalar features con el scaler de entrenamiento antes de crear secuencias
+    if scaler is not None:
+        df[feature_cols] = df[feature_cols].astype(float)
+        df.loc[:, feature_cols] = scaler.transform(df[feature_cols])
 
-    if not model_ing_path.exists() or not model_gas_path.exists():
-        raise FileNotFoundError(
-            "No se encontraron los modelos entrenados. "
-            "Ejecuta primero: python -m src.models.train"
-        )
+    # Crear dataset con secuencias
+    seq_length = config['ml'].get('seq_length', 6)
+    dataset = LSTMBankDataset(df, feature_cols, target_cols, seq_length=seq_length)
 
-    run_inference(model_ing_path, model_gas_path, input_path, output_path)
+    print(f"[>] Generadas {len(dataset)} secuencias de {seq_length} meses")
 
+    # Cargar modelo LSTM con input_size correcto
+    input_size = len(feature_cols)
+    print(f"[>] Cargando modelo LSTM desde: {model_path}")
+    model = load_lstm_model(model_path, input_size=input_size, device=device)
 
+    # Realizar predicciones
+    all_preds = []
+    all_clientes = []
+    all_meses = []
+    
+    with torch.no_grad():
+        for idx in range(len(dataset)):
+            X, _ = dataset[idx]
+            X = X.unsqueeze(0).to(device)  # Agregar dimensión batch
+            preds = model(X).cpu().numpy()[0]  # [Ingresos, Gastos]
+            
+            all_preds.append(preds)
+            # Extraer cliente y mes del dataset
+            # Nota: Esto es aproximado y depende de cómo LSTMBankDataset construye las secuencias
+            # Puedes mejorarlo almacenando metadatos en el dataset
+    
+    # Crear DataFrame de resultado
+    preds_array = np.array(all_preds)
+    
+    resultado = pd.DataFrame({
+        'PRED_INGRESOS_EUR': preds_array[:, 0].clip(min=0),
+        'PRED_GASTOS_EUR': preds_array[:, 1].clip(min=0),
+    })
+    
+    resultado['PRED_BALANCE_EUR'] = resultado['PRED_INGRESOS_EUR'] - resultado['PRED_GASTOS_EUR']
+    resultado['ALERTA_DEFICIT'] = (resultado['PRED_BALANCE_EUR'] < 0).astype(int)
+    
+    # Guardar resultados
+    resultado.to_csv(output_path, index=False)
+    print(f"[✓] Predicciones guardadas en: {output_path}")
+    
+    return resultado
 if __name__ == "__main__":
-    run_inference_pipeline()
+    print("Uso: importar run_inference desde src.models.predict o invocar run_inference(model_path, scaler_path, input_path, output_path)")

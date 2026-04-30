@@ -5,7 +5,7 @@ import plotly.graph_objects as go
 import requests
 from pathlib import Path
 from src.utils import load_config, extraer_categorias
-from src.advisor_engine import get_xgboost_data
+from src.advisor_engine import get_lstm_predictions
 
 # URL base de la API (ajustar si cambia el puerto o host)
 API_URL = "http://localhost:8000"
@@ -14,7 +14,7 @@ API_URL = "http://localhost:8000"
 # Se lee desde config.yaml para que cualquier cambio de ruta se propague solo
 config = load_config()
 ROOT = Path(__file__).resolve().parent.parent.parent
-ABT_PATH = ROOT / config['paths']['processed_data'] / config['paths']['files']['featured_futuro']
+ABT_PATH = ROOT / config['paths']['processed_data'] / config['paths']['files']['final']
 
 # Configuración de página (debe ser el primer comando de st)
 st.set_page_config(page_title="Asesor ABANCA", page_icon="images/favicon.ico", layout="wide")
@@ -108,7 +108,7 @@ with c1:
     meses_hist = ["Mes -2", "Mes -1", "Mes actual"]
 
     try:
-        data_pred = get_xgboost_data(usuario_seleccionado)
+        data_pred = get_lstm_predictions(usuario_seleccionado)
         balance_pred = data_pred["ingresos_proyectado"] - data_pred["gastos_proyectado"]
         balances_totales = balances + [balance_pred]
         meses_totales = meses_hist + ["Próximo Mes"]
