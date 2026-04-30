@@ -6,10 +6,8 @@ paths:
     clients: "DATOS_CLIENTE_USC.txt"
     movements: "MOVIMIENTOS_CUENTA_TARJETA_USC.txt"
     cleaned: "ABT_cleaned.csv"
-    featured_train: "ABT_featured_train.csv"
-    featured_test: "ABT_featured_test.csv"
-    predict_test: "predicciones_test.csv"
-    featured_futuro: "ABT_featured_futuro.csv" # Todos los clientes, ventana [Oct,Nov,Dic] → predice Enero
+    featured: "ABT_featured.csv"
+    final: "ABT_final.csv"
     clients_vip: "clientes_vip_para_merge.csv"
 
 data_format:
