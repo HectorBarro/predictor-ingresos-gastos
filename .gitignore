@@ -4,3 +4,4 @@ __pycache__/
 /ollama_storage
 /images
 *.joblib
+metricas_entrenamiento.json
