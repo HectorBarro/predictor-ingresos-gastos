@@ -67,9 +67,10 @@ def _normalizar_col_anio(df):
 def run_merge_pipeline():
     config = load_config()
     processed_path = Path(config['paths']['processed_data'])
+    raw_path = Path(config['paths']['raw_data'])
 
     orig_file = processed_path / config['paths']['files']['featured']
-    syn_file  = processed_path / config['paths']['files']['synthetic_hifi']
+    syn_file  = raw_path / config['paths']['files']['synthetic_hifi']
 
     # ── Cargar y normalizar columna de anio ───────────────────────────────────
     print(f"[>] Cargando datos reales: {orig_file}")
