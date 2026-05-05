@@ -24,32 +24,32 @@ llm:
   model_name: "llama3:8b" # El modelo que descargaste en Ollama
   base_url: "http://localhost:11434" # Dirección por defecto de Ollama
   temperature: 0.0 # 0.0 para respuestas precisas y deterministas
-  groq_api_key: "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" # API Key de Groq
-  groq_model_name: "llama-3.3-70b-versatile" # Modelo de Groq
+  google_api_key: "AIzaSyDyHEnOcYVgBjpY36uXu4VkoAxaB0JC_fc" # API Key de Google
+  google_model_name: "gemini-3.1-flash-lite-preview" # Modelo de Google
 
 # Configuración del Modelo de Machine Learning
 ml:
   target_ingresos: "TARGET_INGRESOS_PROX_MES"
   target_gastos: "TARGET_GASTOS_PROX_MES"
-  
+
   # Modelo LSTM
   model_output_lstm: "src/models/model_lstm.pt"
   scaler_output_lstm: "src/models/scaler_lstm.joblib"
   metrics_output_lstm: "src/models/metricas_entrenamiento.json"
-  
+
   # Parámetros de entrenamiento
   test_size: 0.2
   random_state: 42
-  
+
   # Parámetros LSTM
   hidden_size: 64
-  num_layers: 1
+  num_layers: 4
   lstm_dropout: 0.2
   seq_length: 4
   batch_size: 32
   epochs: 50
   learning_rate: 0.001
-  
+
   # Parámetros XGBoost (DEPRECATED)
   n_estimators: 400
   max_depth: 5

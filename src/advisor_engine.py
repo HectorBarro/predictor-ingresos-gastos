@@ -104,6 +104,9 @@ def get_lstm_predictions(user_id, seq_length: int = 6):
     # Obtener últimos seq_length meses
     client_data = client_data.tail(seq_length)
 
+    # Guardamos la última fila ORIGINAL (sin escalar) para extraer las categorías en euros reales
+    last_row_original = client_data.iloc[-1].copy()
+
     # Normalizar features con el scaler entrenado
     feature_cols = r.get('feature_cols')
     scaler = r.get('scaler')
@@ -121,10 +124,9 @@ def get_lstm_predictions(user_id, seq_length: int = 6):
     ingresos_pred = float(max(0, preds[0]))
     gastos_pred = float(max(0, preds[1]))
     
-    # Extraer categorías del último mes (para contexto)
-    last_row = client_data.iloc[-1]
-    gastos_dict = extraer_categorias(last_row, tipo="OUT")
-    ingresos_dict = extraer_categorias(last_row, tipo="IN")
+    # Extraer categorías del último mes usando la fila original sin escalar
+    gastos_dict = extraer_categorias(last_row_original, tipo="OUT")
+    ingresos_dict = extraer_categorias(last_row_original, tipo="IN")
     
     total_gastos = sum(gastos_dict.values())
     if total_gastos > 0:

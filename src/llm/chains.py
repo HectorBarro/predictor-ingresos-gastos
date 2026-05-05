@@ -1,35 +1,36 @@
 import os
 from langchain_ollama import ChatOllama
-from langchain_groq import ChatGroq
+from langchain_google_genai import ChatGoogleGenerativeAI
+from langchain_core.messages import SystemMessage, HumanMessage
 from src.utils import load_config
 from src.llm.prompts import SYSTEM_PROMPT, CLASSIFICATION_TEMPLATE, PREDICCION_SALDO_TEMPLATE, VIABILIDAD_COMPRA_TEMPLATE
 
 _llm_instances = {
     "ollama": None,
-    "groq": None
+    "google": None
 }
 
-def get_llm(groq=True):
+def get_llm(google=True):
     """
     Devuelve la instancia singleton correspondiente.
     """
     global _llm_instances
     
-    key = "groq" if groq else "ollama"
+    key = "google" if google else "ollama"
     
     if _llm_instances[key] is None:
         config = load_config()
         
-        if groq:
-            # Configuración para GROQ
-            api_key = config['llm'].get('groq_api_key')
+        if google:
+            # Configuración para GOOGLE
+            api_key = config['llm'].get('google_api_key')
             if not api_key:
-                raise ValueError("No se encontró GROQ_API_KEY en el config.yaml")
+                raise ValueError("No se encontró google_api_key en el config.yaml")
             
-            model_name = config['llm'].get('groq_model_name', 'llama-3.3-70b-versatile')
-            _llm_instances["groq"] = ChatGroq(
-                groq_api_key=api_key,
-                model_name=model_name,
+            model_name = config['llm'].get('google_model_name', 'gemini-1.5-flash')
+            _llm_instances["google"] = ChatGoogleGenerativeAI(
+                google_api_key=api_key,
+                model=model_name,
                 temperature=config['llm'].get('temperature', 0.1)
             )
         else:
@@ -43,16 +44,22 @@ def get_llm(groq=True):
             
     return _llm_instances[key]
 
+def extract_text(response_content):
+    """Extrae el texto de la respuesta, incluso si Gemini devuelve una lista de diccionarios."""
+    if isinstance(response_content, list):
+        return "".join(part.get("text", "") for part in response_content if isinstance(part, dict) and "text" in part)
+    return str(response_content)
+
 def classify_request(pregunta_usuario):
     """Primer paso: Clasificar la intención del usuario."""
     llm = get_llm()
     prompt = CLASSIFICATION_TEMPLATE.format(pregunta_usuario=pregunta_usuario)
     messages = [
-        ("system", SYSTEM_PROMPT),
-        ("human", prompt)
+        SystemMessage(content=SYSTEM_PROMPT),
+        HumanMessage(content=prompt)
     ]
     response = llm.invoke(messages).content
-    return response
+    return extract_text(response)
 
 def predict_balance(pregunta_usuario, ingresos_proyectado, resultados_ingresos, gastos_proyectado, resultados_gastos):
     """Previsión de saldo usando la plantilla específica."""
@@ -65,11 +72,11 @@ def predict_balance(pregunta_usuario, ingresos_proyectado, resultados_ingresos, 
         resultados_gastos=resultados_gastos
     )
     messages = [
-        ("system", SYSTEM_PROMPT),
-        ("human", prompt)
+        SystemMessage(content=SYSTEM_PROMPT),
+        HumanMessage(content=prompt)
     ]
     response = llm.invoke(messages).content
-    return response
+    return extract_text(response)
 
 def viability_purchase(pregunta_usuario, monto_compra, plazo_meses, cuota_mensual, ingresos_proyectado, resultados_ingresos, gastos_proyectado, resultados_gastos, saldo_proyectado):
     """Viabilidad de compra usando la plantilla específica."""
@@ -87,11 +94,11 @@ def viability_purchase(pregunta_usuario, monto_compra, plazo_meses, cuota_mensua
     )
 
     messages = [
-        ("system", SYSTEM_PROMPT),
-        ("human", prompt)
+        SystemMessage(content=SYSTEM_PROMPT),
+        HumanMessage(content=prompt)
     ]
     response = llm.invoke(messages).content
-    return response
+    return extract_text(response)
 
 if __name__ == "__main__":
     # Ejemplo de clasificación

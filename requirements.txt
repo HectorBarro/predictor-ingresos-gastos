@@ -21,7 +21,7 @@ uvicorn==0.27.1
 langchain>=1.0.0,<2.0
 langchain-community>=0.3.0,<2.0
 langchain-ollama>=1.1.0,<2.0
-langchain-groq
+langchain-google-genai
 
 # Interfaz de Usuario y Visualización
 # Generación de gráficos interactivos y dashboard 

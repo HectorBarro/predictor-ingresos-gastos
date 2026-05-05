@@ -244,7 +244,7 @@ if prompt := st.chat_input("¿En qué puedo ayudarte hoy?"):
             response.raise_for_status()
             datos = response.json()
             respuesta = datos.get("respuesta_asesor", "No se recibió respuesta del asesor.")
-            data = datos.get("predicciones", {})
+            data = datos.get("predicciones", None)
             
         except requests.exceptions.ConnectionError:
             respuesta = ("No se pudo conectar con la API. "
