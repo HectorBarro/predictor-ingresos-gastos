@@ -168,6 +168,16 @@ with c1:
     )
     st.plotly_chart(fig_lineas, use_container_width=True)
 
+    metric_col1, metric_col2, metric_col3 = st.columns(3)
+    with metric_col1:
+        st.metric("Ingresos predichos", f"{data_pred.get('ingresos_proyectado', 0):.2f} €")
+    with metric_col2:
+        st.metric("Gastos predichos", f"{data_pred.get('gastos_proyectado', 0):.2f} €")
+    with metric_col3:
+        st.metric("Balance predicho", f"{(data_pred.get('ingresos_proyectado', 0) - data_pred.get('gastos_proyectado', 0)):.2f} €")
+
+
+
 with c2:
     st.markdown("### Distribución de Gastos (Mes actual - M3)")
 
@@ -237,17 +247,7 @@ if prompt := st.chat_input("¿En qué puedo ayudarte hoy?"):
             respuesta = f"Error inesperado: {str(e)}"
 
         placeholder.markdown(respuesta)
-        if data and isinstance(data, dict):
-            with st.expander("📊 Ver predicciones del modelo"):
-                col_ing, col_gas, col_bal = st.columns(3)
-                ingresos = data.get("ingresos_proyectado", 0)
-                gastos = data.get("gastos_proyectado", 0)
-                balance = ingresos - gastos
-                
-                col_ing.metric("Ingresos Proyectados", f"{ingresos:.2f} €")
-                col_gas.metric("Gastos Proyectados", f"{gastos:.2f} €")
-                col_bal.metric("Balance Neto", f"{balance:.2f} €")
-                
+
         st.session_state.messages.append({
             "role": "assistant", 
             "content": respuesta,
