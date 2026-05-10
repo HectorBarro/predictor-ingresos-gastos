@@ -2,13 +2,13 @@ import yaml
 from pathlib import Path
 
 def load_config():
-    """Carga la configuración centralizada para tener las rutas"""
+    """Lee config.yaml desde la raíz del proyecto y lo devuelve como dict."""
     raiz_proyecto = Path(__file__).resolve().parent.parent
     config_path=raiz_proyecto / "config" / "config.yaml"
     with open(config_path, 'r') as file:
         return yaml.safe_load(file)
 
-# Diccionario de nombres legibles para las categorías
+# Mapeo de claves internas a nombres para mostrar en UI
 NOMBRES_CATEGORIAS = {
     "CONSUMO_BASICO": "Consumo Básico",
     "INGRESOS_FIJOS": "Ingresos Fijos",
@@ -24,16 +24,17 @@ NOMBRES_CATEGORIAS = {
 }
 
 def get_nice_category_name(raw_name: str) -> str:
-    """Devuelve un nombre bonito si existe en el diccionario, si no, hace un título básico."""
+    """Devuelve el nombre legible de una categoría. Si no está en el mapeo, formatea la clave como título."""
     if raw_name in NOMBRES_CATEGORIAS:
         return NOMBRES_CATEGORIAS[raw_name]
     return raw_name.replace("_", " ").title()
 
 def extraer_categorias(fila, tipo="OUT") -> dict:
     """
-    Extrae las categorías de M3 de una fila (puede ser un pandas Series o dict).
-    tipo: 'OUT' para gastos, 'IN' para ingresos.
-    Retorna un diccionario { "Nombre Bonito": valor } solo para valores > 0.
+    Extrae los valores de las columnas M3_CAT_*_<tipo> de una fila del ABT.
+
+    Acepta tanto un pandas Series como un dict plano.
+    Devuelve { nombre_legible: importe } descartando las categorías a cero.
     """
     if hasattr(fila, "to_dict"):
         fila_dict = fila.to_dict()

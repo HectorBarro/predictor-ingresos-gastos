@@ -22,7 +22,7 @@ def get_llm(google=True):
         config = load_config()
         
         if google:
-            # Configuración para GOOGLE
+            # Instanciar el cliente de Google Generative AI
             api_key = config['llm'].get('google_api_key')
             if not api_key:
                 raise ValueError("No se encontró google_api_key en el config.yaml")
@@ -34,7 +34,7 @@ def get_llm(google=True):
                 temperature=config['llm'].get('temperature', 0.1)
             )
         else:
-            # Configuración para OLLAMA
+            # Instanciar el cliente de Ollama (entorno local)
             base_url = os.environ.get('LLM_BASE_URL', config['llm']['base_url'])
             _llm_instances["ollama"] = ChatOllama(
                 model=config['llm']['model_name'],
@@ -45,13 +45,13 @@ def get_llm(google=True):
     return _llm_instances[key]
 
 def extract_text(response_content):
-    """Extrae el texto de la respuesta, incluso si Gemini devuelve una lista de diccionarios."""
+    """Extrae el texto de la respuesta; Gemini puede devolver una lista de fragmentos en lugar de un string."""
     if isinstance(response_content, list):
         return "".join(part.get("text", "") for part in response_content if isinstance(part, dict) and "text" in part)
     return str(response_content)
 
 def classify_request(pregunta_usuario):
-    """Primer paso: Clasificar la intención del usuario."""
+    """Paso 1: clasifica la intención de la consulta (PREDICCION, SIMULACION o DESCONOCIDO)."""
     llm = get_llm()
     prompt = CLASSIFICATION_TEMPLATE.format(pregunta_usuario=pregunta_usuario)
     messages = [
@@ -62,7 +62,7 @@ def classify_request(pregunta_usuario):
     return extract_text(response)
 
 def predict_balance(pregunta_usuario, ingresos_proyectado, resultados_ingresos, gastos_proyectado, resultados_gastos):
-    """Previsión de saldo usando la plantilla específica."""
+    """Invoca la cadena de previsión de saldo con los datos predichos por XGBoost."""
     llm = get_llm()
     prompt = PREDICCION_SALDO_TEMPLATE.format(
         pregunta_usuario=pregunta_usuario,
@@ -79,7 +79,7 @@ def predict_balance(pregunta_usuario, ingresos_proyectado, resultados_ingresos, 
     return extract_text(response)
 
 def viability_purchase(pregunta_usuario, monto_compra, plazo_meses, cuota_mensual, ingresos_proyectado, resultados_ingresos, gastos_proyectado, resultados_gastos, saldo_proyectado):
-    """Viabilidad de compra usando la plantilla específica."""
+    """Invoca la cadena de viabilidad de compra con los datos predichos y el desglose financiero."""
     llm = get_llm()
     prompt = VIABILIDAD_COMPRA_TEMPLATE.format(
         pregunta_usuario=pregunta_usuario,
@@ -101,7 +101,7 @@ def viability_purchase(pregunta_usuario, monto_compra, plazo_meses, cuota_mensua
     return extract_text(response)
 
 if __name__ == "__main__":
-    # Ejemplo de clasificación
+    # Casos de prueba para verificar la clasificación de intenciones
     casos_prueba = [
         "¿Cuál es mi previsión de gastos para mayo?",
         "Préstamo de 2000 euros a 24 meses para una reforma",

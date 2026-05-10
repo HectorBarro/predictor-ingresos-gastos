@@ -1,10 +1,10 @@
 """
-Definición de plantillas de prompts para el Asistente Financiero de ABANCA.
-Cumple con los requisitos RF-06, RF-07 y RNF-05.
+Plantillas de prompts para el Asesor Patrimonial de ABANCA.
+Cubren los casos de uso CU-01 (previsión) y CU-02 (simulación de compra).
 """
 
-# Define la personalidad y límites permanentes
-# Según RNF-05, debemos evitar tecnicismos como "XGBoost"
+# Rol permanente del asistente: personalidad, límites y tono
+# (RNF-05: no exponer tecnicismos como "XGBoost" al usuario final)
 SYSTEM_PROMPT = """
 Eres un Asesor Patrimonial Estratégico de ABANCA. Tu objetivo es ayudar a los 
 clientes a mejorar su salud financiera mediante consejos proactivos y claros.
@@ -21,7 +21,7 @@ REGLAS DE COMPORTAMIENTO:
    indica que no dispones de esa información específica.
 """
 
-# Plantilla para Clasificación de Consultas (Paso previo a cualquier análisis)
+# Plantilla de clasificación: paso previo a cualquier respuesta del asesor
 CLASSIFICATION_TEMPLATE = """
 Actúa como un experto en clasificación de datos financieros para ABANCA. 
 Tu tarea es analizar la consulta del usuario y devolver ÚNICAMENTE un objeto JSON.
@@ -55,8 +55,8 @@ Consulta del usuario: {pregunta_usuario}
 Respuesta (json puro):
 """
 
-# Plantilla para Previsión de Saldo (Caso de Uso CU-01)
-# Se rellena con la inferencia del modelo y el resultado de la clasificación
+# Plantilla de previsión de saldo (CU-01)
+# Se inyectan las predicciones del modelo y el desglose de categorías
 PREDICCION_SALDO_TEMPLATE = """
 Contexto financiero del cliente:
 - Ingresos predichos por el modelo de regresión para el próximo mes: {ingresos_proyectado} €
@@ -72,8 +72,8 @@ su situación financiera. Usa los 'resultados_ingresos/gastos' solo para identif
 menciónalas de forma natural sin mencionar números de importancia o pesos estadísticos.
 """
 
-# Plantilla para Viabilidad de Compra (Caso de Uso CU-02)
-# Aquí comparamos monto vs ahorro acumulado
+# Plantilla de simulación de compra (CU-02)
+# Compara la cuota mensual con el saldo libre proyectado
 VIABILIDAD_COMPRA_TEMPLATE = """
 Análisis de Compra Extraordinaria:
 - Monto de la compra solicitada: {monto_compra} €

@@ -5,11 +5,11 @@ import joblib
 from src.llm.chains import classify_request, predict_balance, viability_purchase
 from src.utils import load_config, extraer_categorias
 
-# Cache de modelos: se cargan en la primera petición, no al importar el módulo
+# Modelos y dataset cargados una sola vez (lazy, en la primera petición)
 _recursos: dict = {}
 
 def _cargar_recursos() -> dict:
-    """Carga modelos y dataset la primera vez. Falla con mensaje claro si no existen."""
+    """Carga los modelos y el dataset la primera vez que se llama. Falla con mensaje claro si no existen."""
     if _recursos:
         return _recursos
 
@@ -42,24 +42,24 @@ def _cargar_recursos() -> dict:
 
 def get_xgboost_data(user_id):
     """
-    Llama a los modelos XGBoost entrenados para predecir los gastos e ingresos
-    del usuario seleccionado basándose en las variables de su última ventana.
+    Ejecuta los dos modelos XGBoost para el cliente indicado y devuelve
+    las predicciones junto con el desglose de categorías del mes actual.
     """
     r = _cargar_recursos()
     model_ingresos = r['model_ingresos']
     model_gastos   = r['model_gastos']
     df_abt         = r['df_abt']
 
-    # Validar que el usuario existe en el dataset
+    # Localizar la fila del cliente en el dataset de inferencia
     row = df_abt[df_abt["CLIENTE_ID"] == int(user_id)]
     if row.empty:
         raise ValueError(f"El cliente {user_id} no existe en el dataset de inferencia.")
 
-    # Usamos feature_names_in_ para mantener el mismo orden de columnas que en training
+    # feature_names_in_ asegura que se usan exactamente las mismas columnas que en training
     ingresos_pred = float(model_ingresos.predict(row[model_ingresos.feature_names_in_])[0])
     gastos_pred   = float(model_gastos.predict(row[model_gastos.feature_names_in_])[0])
 
-    # Generar resumen de categorías del mes actual (M3) para dar contexto al LLM
+    # Desglose por categorías del último mes (M3) para dar contexto al LLM
     gastos_dict = extraer_categorias(row.iloc[0], tipo="OUT")
     ingresos_dict = extraer_categorias(row.iloc[0], tipo="IN")
 
@@ -83,15 +83,19 @@ def get_xgboost_data(user_id):
     }
 
 def process_user_request(user_id, query):
-    """Recibe un user_id y una consulta, clasifica la intención y devuelve (respuesta, data)."""
+    """
+    Clasifica la consulta del usuario, obtiene las predicciones XGBoost
+    y delega en la cadena LLM correspondiente (PREDICCION o SIMULACION).
+
+    Devuelve (respuesta_texto, data_dict).
+    """
 
     data = {}
     
-    # Clasificar la intención
+    # Clasificar la intención de la consulta
     raw_classification = classify_request(query)
     
-    # Groq a veces envuelve el JSON en bloques de código ```json ... ```
-    # Intentamos limpiar por si acaso
+    # Gemini/Groq a veces envuelve la respuesta en un bloque ```json ... ```
     raw_classification = raw_classification.replace("```json", "").replace("```", "").strip()
     
     try:
@@ -104,7 +108,7 @@ def process_user_request(user_id, query):
     if categoria == "DESCONOCIDO":
         return classification.get("explicacion", "Lo siento, no he podido entender tu consulta."), data
 
-    # Obtenemos los datos de XGBoost
+    # Obtener predicciones del modelo
     try:
         data = get_xgboost_data(user_id)
     except Exception as e:
@@ -146,7 +150,7 @@ def process_user_request(user_id, query):
     return classification.get("explicacion", "No he podido procesar tu consulta."), data
 
 if __name__ == "__main__":
-    # Prueba del sistema completo
+    # Prueba rápida: predicción de ingresos/gastos para un cliente de ejemplo
     resultado = get_xgboost_data(user_id="49409093")
     # resultado = process_user_request(user_id="49409093", query="Quiero comprar una moto de 300 euros en un plazo de 10 meses")
     print("\nRESPUESTA DEL ASESOR ABANCA:")

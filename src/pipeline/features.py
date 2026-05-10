@@ -5,8 +5,8 @@ from sklearn.model_selection import train_test_split
 from src.utils import load_config
 
 
-# Columnas de perfil de cliente (datos bancarios DMK): no varían mes a mes,
-# así que se toman solo del mes más reciente (M3) sin replicar.
+# Columnas de perfil de cliente (DMK y seguros): se toman solo del mes M3
+# para no triplicar datos que no varían mes a mes.
 COLS_PERFIL_CLIENTE = [
     'AMBITO_CLIENTE', 'MESES_ANTIGUEDAD_CLIENTE',
     'VISTA_DMK_CT', 'PLAZO_DMK_CT', 'FONDOS_DMK_CT', 'PLANES_DMK_CT',
@@ -88,7 +88,7 @@ def aggregate_monthly(df):
     return df_monthly
 
 
-# Variables de tiempo y comportamiento mensual
+# Genera variables temporales y ratios financieros sobre el tablón mensual
 def create_time_features(df):
     """
     Añade variables temporales y de comportamiento financiero mensual.
@@ -134,7 +134,7 @@ def create_time_features(df):
     return df
 
 
-# Ventana deslizante de 3 meses
+# Transforma el tablón mensual en un dataset de ventana deslizante M1-M2-M3 → target M4
 def create_rolling_window_dataset(df_monthly):
     """
     Transforma el tablón mensual (4 meses por cliente) en un dataset de
@@ -249,7 +249,7 @@ def create_rolling_window_dataset(df_monthly):
 
     return df_entrenamiento, df_futuro
 
-# Pipeline principal de features
+# Orquesta la ingeniería de features de extremo a extremo: carga, agrega, enriquece y guarda
 def run_features_pipeline():
     """
     Pipeline de ingeniería de características:
@@ -271,7 +271,7 @@ def run_features_pipeline():
     df_abt = pd.read_csv(input_file, low_memory=False)
     print(f"    {len(df_abt):,} filas x {df_abt.shape[1]} columnas.")
 
-    # Verificar que tenemos las columnas mínimas necesarias
+    # Comprobar que el fichero tiene las columnas mínimas antes de continuar
     cols_requeridas = {'CLIENTE_ID', 'MES', 'importe_cantidad_clean', 'CAT_AGRUPADA'}
     if not cols_requeridas.issubset(df_abt.columns):
         raise ValueError(
@@ -284,7 +284,7 @@ def run_features_pipeline():
     print(f"[>] Cargando perfil de clientes desde: {vip_file}")
     df_clients = pd.read_csv(vip_file, low_memory=False)
 
-    # Convertir booleanos a int para que XGBoost los digiera sin problemas
+    # Convertir booleanos a int; XGBoost no acepta el dtype bool de pandas
     bool_cols = df_clients.select_dtypes(include='bool').columns.tolist()
     if bool_cols:
         df_clients[bool_cols] = df_clients[bool_cols].astype(int)
@@ -307,9 +307,9 @@ def run_features_pipeline():
     print("[>] Construyendo dataset de ventana deslizante (3 meses -> predice mes 4)...")
     df_entrenamiento, df_futuro = create_rolling_window_dataset(df_con_tiempo)
 
-    # Eliminar columnas de bajo impacto predictivo
+    # Eliminar columnas con poca correlación con los targets (detectadas en el notebook)
     cols_ruido_perfil = ['CAT_SE007', 'TOTAL_SEGUROS', 'RESTO_PASIVO_DMK_CT']
-    # Comportamentales de baja correlación: se eliminan en sus 3 versiones (M1, M2, M3)
+    # Los comportamentales se eliminan en sus tres versiones (M1, M2, M3)
     cols_ruido_comportamiento = [
         'CAT_CONSUMO_BASICO_IN', 'CAT_OCIO_IN',
         'CAT_SUMINISTROS_IN', 'CAT_TRANSPORTE_IN',
@@ -334,7 +334,7 @@ def run_features_pipeline():
     print(f"    Total clientes con ventana completa: {df_entrenamiento.shape[0]:,} "
           f"(ventana sep-oct-nov -> target dic).")
 
-    # Split train / test (80/20 aleatorio)
+    # Split aleatorio 80/20; misma semilla que en entrenamiento para reproducibilidad
     test_size    = config.get('ml', {}).get('test_size', 0.2)
     random_state = config.get('ml', {}).get('random_state', 42)
     df_train, df_test = train_test_split(
@@ -344,7 +344,7 @@ def run_features_pipeline():
     )
     print(f"    Split -> train: {len(df_train):,} clientes | test: {len(df_test):,} clientes")
 
-    # Persistencia
+    # Guardar los tres ficheros resultantes
     out_train  = processed_path / config['paths']['files']['featured_train']
     out_test   = processed_path / config['paths']['files']['featured_test']
     out_futuro = processed_path / config['paths']['files']['featured_futuro']
@@ -355,7 +355,7 @@ def run_features_pipeline():
     df_test.to_csv(out_test, index=False)
     print(f"[OK] ABT_featured_test.csv   guardado en: {out_test}")
 
-    # Dataset de inferencia: todos los clientes con ventana [Oct, Nov, Dic] → predice Enero
+    # Ventana [Oct, Nov, Dic] → predice enero (sin target conocido)
     df_futuro.to_csv(out_futuro, index=False)
     print(f"[OK] ABT_featured_futuro.csv guardado en: {out_futuro}  ({len(df_futuro):,} clientes)")
 

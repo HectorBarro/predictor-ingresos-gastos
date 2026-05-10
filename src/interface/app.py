@@ -7,27 +7,26 @@ from pathlib import Path
 from src.utils import load_config, extraer_categorias
 from src.advisor_engine import get_xgboost_data
 
-# URL base de la API (ajustar si cambia el puerto o host)
+# URL base de la API (ajustar si cambia el puerto o el host)
 API_URL = "http://localhost:8000"
 
-# Ruta al dataset de inferencia (todos los clientes, ventana [Oct,Nov,Dic])
-# Se lee desde config.yaml para que cualquier cambio de ruta se propague solo
+# La ruta al dataset se lee desde config para que cualquier cambio se propague solo
 config = load_config()
 ROOT = Path(__file__).resolve().parent.parent.parent
 ABT_PATH = ROOT / config['paths']['processed_data'] / config['paths']['files']['featured_futuro']
 
-# Configuración de página (debe ser el primer comando de st)
+# st.set_page_config debe ser el primer comando de Streamlit
 st.set_page_config(page_title="Asesor ABANCA", page_icon="images/favicon.ico", layout="wide")
 
 @st.cache_data
 def cargar_dataset() -> pd.DataFrame:
-    """Carga y cachea el dataset procesado."""
+    """Carga el dataset procesado; st.cache_data evita releerlo en cada recarga."""
     return pd.read_csv(ABT_PATH)
 
 
 df_abt = cargar_dataset()
 
-# Estilos CSS
+# Estilos CSS globales (alineación del chat, colores corporativos, tarjetas)
 st.markdown("""
     <style>
     .main { background-color: #f8f9fa; }
@@ -75,7 +74,7 @@ with col_title:
                 unsafe_allow_html=True)
 
 with col_user:
-    # Selector con los IDs reales del dataset procesado
+    # IDs reales del dataset ordenados numéricamente
     lista_ids = sorted(df_abt["CLIENTE_ID"].astype(int).unique().tolist())
     lista_usuarios = [str(uid) for uid in lista_ids]
     usuario_seleccionado = st.selectbox(
@@ -84,7 +83,7 @@ with col_user:
         label_visibility="collapsed",
     )
     
-    # Limpiar historial de chat si cambia el usuario seleccionado
+    # Limpiar el historial de chat al cambiar de cliente
     if st.session_state.get("current_user") != usuario_seleccionado:
         st.session_state.current_user = usuario_seleccionado
         st.session_state.messages = []
@@ -118,7 +117,7 @@ with c1:
 
     fig_lineas = go.Figure()
     
-    # Trazo histórico (solo línea para la leyenda)
+    # Trazo histórico: se renderiza en dos traces para separar la leyenda de los puntos
     fig_lineas.add_trace(go.Scatter(
         x=meses_hist,
         y=balances,
@@ -127,7 +126,7 @@ with c1:
         line=dict(color="#004F9E", width=4)
     ))
     
-    # Trazo histórico (solo puntos visibles en gráfico, no en leyenda)
+    # Puntos del histórico (se excluyen de la leyenda para no duplicarla)
     fig_lineas.add_trace(go.Scatter(
         x=meses_hist,
         y=balances,
@@ -137,9 +136,9 @@ with c1:
         hoverinfo="skip"
     ))
     
-    # Trazo predictivo conectando M3 con la predicción
+    # Línea punteada conectando el último mes conocido con la predicción
     if len(balances_totales) > 3:
-        # Línea punteada (limpia para la leyenda)
+        # Trace principal con etiqueta en la leyenda
         fig_lineas.add_trace(go.Scatter(
             x=[meses_hist[-1], meses_totales[-1]],
             y=[balances[-1], balances_totales[-1]],
@@ -148,7 +147,7 @@ with c1:
             line=dict(color="#004F9E", width=4, dash='dash')
         ))
         
-        # Puntos predictivos visibles en gráfico, no en leyenda
+        # Puntos del tramo predictivo (excluidos de la leyenda)
         fig_lineas.add_trace(go.Scatter(
             x=[meses_hist[-1], meses_totales[-1]],
             y=[balances[-1], balances_totales[-1]],
@@ -181,7 +180,7 @@ with c1:
 with c2:
     st.markdown("### Distribución de Gastos (Mes actual - M3)")
 
-    # Extraer categorías de gastos de M3 usando la función compartida
+    # Extraer gastos por categoría del mes M3 para el gráfico de dona
     valores_cat = extraer_categorias(fila, tipo="OUT")
 
     if valores_cat:

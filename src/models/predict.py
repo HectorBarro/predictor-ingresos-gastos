@@ -36,17 +36,16 @@ def run_inference(model_ing_path: Path, model_gas_path: Path,
     df = pd.read_csv(input_path, low_memory=False)
     print(f"[>] Datos cargados: {df.shape[0]:,} clientes (mes futuro).")
 
-    # Eliminar columnas de target si existen (no deben estar en futuro,
-    # pero por si acaso se cargaron juntas)
+    # Quitar las columnas de target si llegaron en el fichero (no deben estar en futuro)
     cols_sin_target = [c for c in df.columns if c not in
                        {'TARGET_INGRESOS_PROX_MES', 'TARGET_GASTOS_PROX_MES'}]
     df_clean = df[cols_sin_target].copy()
 
-    # Seleccionar features para cada modelo exactamente como se entrenaron
+    # Usar feature_names_in_ para garantizar el mismo orden de columnas que en training
     features_ing = model_ing.feature_names_in_
     features_gas = model_gas.feature_names_in_
     
-    # Rellenar con 0 posibles columnas faltantes por si acaso (por la eliminación de ruido)
+    # Rellenar con 0 las columnas que no estén en el futuro (por la eliminación de ruido)
     for col in set(features_ing).union(set(features_gas)):
         if col not in df_clean.columns:
             df_clean[col] = 0
@@ -55,7 +54,7 @@ def run_inference(model_ing_path: Path, model_gas_path: Path,
     pred_ing = model_ing.predict(df_clean[features_ing])
     pred_gas = model_gas.predict(df_clean[features_gas])
 
-    # Resultado: predicciones + variables de contexto del mes más reciente (M3)
+    # Resultado: predicciones más variables de contexto del mes más reciente (M3)
     col_ing_actual = 'M3_TOTAL_INGRESOS_MES'
     col_gas_actual = 'M3_TOTAL_GASTOS_MES'
 
@@ -77,7 +76,7 @@ def run_inference(model_ing_path: Path, model_gas_path: Path,
         'MEDIA_GAS_3M':          df.get('MEDIA_GAS_3M',  pd.Series([None]*len(df))).values,
     })
 
-    # Patrimonio del cliente (útil para simulaciones de compra)
+    # Variables de patrimonio del cliente (para las simulaciones de compra)
     cols_patrimonio = [
         'VISTA_DMK_CT', 'PASIVO_DMK_CT', 'PLAZO_DMK_CT',
         'FONDOS_DMK_CT', 'PLANES_DMK_CT', 'VALORES_DMK_CT'
@@ -87,12 +86,12 @@ def run_inference(model_ing_path: Path, model_gas_path: Path,
         if col in df.columns:
             resultado[col] = df[col]
 
-    # Desglose por categorías del mes más reciente (M3_CAT_*)
+    # Desglose por categorías en M3 (columnas M3_CAT_*_IN y M3_CAT_*_OUT)
     cols_cat = [c for c in df.columns if c.startswith('M3_CAT_') and (c.endswith('_IN') or c.endswith('_OUT'))]
     for col in cols_cat:
         resultado[col] = df[col]
 
-    # Enriquecer con señal de ahorro/déficit
+    # Señales de alerta y variación respecto al mes actual
     resultado['ALERTA_DEFICIT'] = (resultado['PRED_BALANCE_EUR'] < 0).astype(int)
     resultado['VARIACION_ING_PCT'] = (
         (resultado['PRED_INGRESOS_EUR'] - resultado['INGRESOS_MES_ACTUAL'])
@@ -103,7 +102,7 @@ def run_inference(model_ing_path: Path, model_gas_path: Path,
         / (resultado['GASTOS_MES_ACTUAL'] + 1) * 100
     ).round(1)
 
-    # Redondear predicciones a euros enteros
+    # Redondear a euros enteros para facilitar la lectura
     resultado['PRED_INGRESOS_EUR'] = resultado['PRED_INGRESOS_EUR'].round(0).astype(int)
     resultado['PRED_GASTOS_EUR']   = resultado['PRED_GASTOS_EUR'].round(0).astype(int)
     resultado['PRED_BALANCE_EUR']  = resultado['PRED_BALANCE_EUR'].round(0).astype(int)
@@ -125,8 +124,8 @@ def run_inference(model_ing_path: Path, model_gas_path: Path,
 
 def run_inference_pipeline() -> None:
     """
-    Pipeline de inferencia orquestada desde config.yaml.
-    Carga los modelos entrenados y genera predicciones sobre el dataset de test.
+    Orquesta la inferencia desde config.yaml:
+    carga los modelos entrenados y genera predicciones sobre el conjunto de test.
     """
     config = load_config()
     processed_path = Path(config['paths']['processed_data'])

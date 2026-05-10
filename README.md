@@ -1,6 +1,6 @@
 # Predictor de Gastos e Ingresos — ABANCA
 
-Sistema de predicción financiera que combina modelos XGBoost con un LLM (Groq/Ollama) para ofrecer asesoramiento personalizado a clientes bancarios.
+Sistema de predicción financiera que combina modelos XGBoost con un LLM (Google Gemini) para ofrecer asesoramiento personalizado a clientes bancarios.
 
 ## Estructura
 

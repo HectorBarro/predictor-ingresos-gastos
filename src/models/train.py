@@ -13,7 +13,7 @@ from xgboost import XGBRegressor
 from src.utils import load_config
 
 
-# Columnas que nunca deben entrar como features (identificadores y targets)
+# Identificadores y targets: nunca deben entrar como features
 COLS_EXCLUIR = {
     'CLIENTE_ID', 'MES',
     'TARGET_INGRESOS_PROX_MES',
@@ -23,9 +23,8 @@ COLS_EXCLUIR = {
 
 def get_feature_columns(df: pd.DataFrame, target_col: str) -> list[str]:
     """
-    Devuelve la lista de columnas predictoras, excluyendo:
-      - Identificadores (CLIENTE_ID, MES)
-      - Ambos targets
+    Lista de columnas predictoras del DataFrame, descartando
+    los identificadores (CLIENTE_ID, MES) y ambos targets.
     """
     excluir = set(COLS_EXCLUIR) | {target_col}
     return [c for c in df.columns if c not in excluir]
@@ -66,14 +65,14 @@ def train_single_model(
         subsample=0.85,
         colsample_bytree=0.80,
         min_child_weight=5,
-        reg_alpha=0.1,       # L1: penaliza features poco útiles
-        reg_lambda=1.5,      # L2: evita sobreajuste
+        reg_alpha=0.1,       # L1: penaliza features irrelevantes
+        reg_lambda=1.5,      # L2: controla la magnitud de los pesos
         random_state=random_state,
         n_jobs=-1,
         tree_method='hist',
     )
 
-    # Cross-validation en train (5 folds) para estimacion robusta
+    # Cross-validation en train para estimar el error antes de ver el conjunto de test
     cv = KFold(n_splits=5, shuffle=True, random_state=random_state)
     cv_scores = cross_val_score(
         model, X_train, y_train,
@@ -84,20 +83,20 @@ def train_single_model(
     mae_cv = -cv_scores.mean()
     std_cv = cv_scores.std()
 
-    # Entrenamiento final con todos los datos de train
+    # Reentrenamiento con todos los datos de train
     model.fit(
         X_train, y_train,
         eval_set=[(X_test, y_test)],
         verbose=False
     )
 
-    # Evaluacion sobre test
+    # Métricas sobre el conjunto de test
     preds = model.predict(X_test)
     mae_test = mean_absolute_error(y_test, preds)
     media_real = y_test.mean()
     error_relativo = (mae_test / media_real) * 100
 
-    # Guardar modelo
+    # Serializar el modelo
     model_path.parent.mkdir(parents=True, exist_ok=True)
     joblib.dump(model, model_path)
 
@@ -144,7 +143,7 @@ def run_training_pipeline() -> None:
     processed_path = Path(config['paths']['processed_data'])
     random_state = config.get('ml', {}).get('random_state', 42)
 
-    # Cargar los tablones de entrenamiento y test
+    # Cargar los tablones ya particionados por features.py
     train_file = processed_path / config['paths']['files']['featured_train']
     test_file  = processed_path / config['paths']['files']['featured_test']
     print(f"[>] Cargando ABT_featured_train desde: {train_file}")
@@ -157,7 +156,7 @@ def run_training_pipeline() -> None:
     target_ing = config.get('ml', {}).get('target_ingresos', 'TARGET_INGRESOS_PROX_MES')
     target_gas = config.get('ml', {}).get('target_gastos',   'TARGET_GASTOS_PROX_MES')
 
-    # Preparar features para cada modelo
+    # Separar features de targets para cada modelo
     features_ing = get_feature_columns(df_train, target_ing)
     features_gas = get_feature_columns(df_train, target_gas)
 
@@ -204,11 +203,10 @@ def run_training_pipeline() -> None:
     print(f"  Error relativo:         {res_gas['error_relativo']:.1f} %")
     show_feature_importance(res_gas['modelo'], features_gas)
 
-    # Guardar modelos
     print(f"\n[OK] Modelo ingresos guardado en:    {model_ing_path}")
     print(f"[OK] Modelo gastos  guardado en:    {model_gas_path}")
 
-    # Guardar métricas en JSON
+    # Exportar métricas de ambos modelos
     metricas = {
         "timestamp": datetime.now().isoformat(timespec='seconds'),
         "n_train": len(df_train),

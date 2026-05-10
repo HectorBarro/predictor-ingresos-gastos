@@ -3,14 +3,13 @@ from pathlib import Path
 from src.utils import load_config
 
 
-# Función auxiliar: mapear día relativo (1-115) al mes real (9-12)
+# Convierte el número de día relativo del fichero bruto al mes del calendario
 def asignar_mes(dia):
     """
-    Convierte el número de día relativo (1-115) al mes del calendario (9-12).
-      días  1-30  → septiembre (9)
-      días 31-60  → octubre    (10)
-      días 61-90  → noviembre  (11)
-      días 91+    → diciembre  (12)
+    día  1-30  → septiembre (9)
+    día 31-60  → octubre    (10)
+    día 61-90  → noviembre  (11)
+    día 91+    → diciembre  (12)
     """
     if dia <= 30:
         return 9
@@ -23,7 +22,7 @@ def asignar_mes(dia):
 
 
 
-# Función auxiliar: asignar categoría agrupada
+# Clasifica una descripción de transacción en una de las 10 macrocategorías del negocio
 def agrupar_final(desc):
     """
     Clasifica cada transacción en una de las 10 macrocategorías de negocio.
@@ -94,7 +93,7 @@ def agrupar_final(desc):
     return 'CAT_RESTO'
 
 
-# Pipeline de limpieza de clientes (desde el fichero bruto)
+# Limpieza del fichero de clientes: filtra, imputa y genera el perfil mensual
 def clean_clients(df_raw, valid_ids=None):
     """
     Procesa el fichero bruto DATOS_CLIENTE_USC.txt y genera el perfil de
@@ -173,10 +172,12 @@ def clean_clients(df_raw, valid_ids=None):
 
     return df
 
-# Limpieza de movimientos
+# Limpieza del fichero de movimientos: normaliza, imputa, capea outliers y categoriza
 def clean_movements(df_raw, valid_ids=None, q_low=0.001, q_high=0.999):
     """
-    Limpieza completa del archivo MOVIMIENTOS_CUENTA_TARJETA_USC.txt.
+    Limpia el fichero de movimientos en bruto aplicando, en orden:
+    normalización de texto, imputación de nulos, capping de outliers,
+    filtrado de divisas y asignación de macrocategoría de negocio.
     """
     df = df_raw.copy()
 
@@ -286,7 +287,7 @@ def clean_movements(df_raw, valid_ids=None, q_low=0.001, q_high=0.999):
 
     return df
 
-# Creación del ABT
+# Genera el ABT uniendo transacciones limpias con el perfil de cliente
 def create_abt(df_clients, df_movements):
     """
     Une movimientos limpios con el perfil de cliente (nivel CLIENTE_ID x MES).
@@ -299,7 +300,7 @@ def create_abt(df_clients, df_movements):
     )
     return df_abt
 
-# Pipeline principal
+# Orquesta la limpieza completa: clientes → movimientos → ABT
 def run_cleaning_pipeline():
     """
     Pipeline de limpieza completa, auto-contenida desde los ficheros raw:
@@ -331,7 +332,7 @@ def run_cleaning_pipeline():
     valid_ids = df_clients['CLIENTE_ID'].unique().tolist()
     print(f"    {len(valid_ids):,} clientes validos con 4 meses completos.")
 
-    # Guardar perfil de clientes para uso en features.py
+    # Guardar perfil para que features.py pueda enriquecerlo
     vip_path = processed_path / config['paths']['files']['clients_vip']
     df_clients.to_csv(vip_path, index=False)
     print(f"    Perfil de clientes guardado en: {vip_path}")

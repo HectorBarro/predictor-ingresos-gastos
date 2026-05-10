@@ -25,13 +25,14 @@ class ConsultaUsuario(BaseModel):
 
 @app.get("/")
 def health_check():
-    """Verifica si la API está viva."""
+    """Endpoint de ping para verificar que el servidor está activo."""
     return {"status": "running", "service": "ABANCA Advisor Engine"}
 
 @app.post("/preguntar")
 def preguntar_asesor(datos: ConsultaUsuario):
     """
-    Endpoint principal que recibe el ID del usuario y su consulta.
+    Endpoint principal. Recibe el ID del cliente y su consulta en lenguaje natural,
+    la clasifica y devuelve la respuesta del asesor junto con los datos financieros.
     """
     try:
         respuesta, data = process_user_request(user_id=datos.user_id, query=datos.query)
